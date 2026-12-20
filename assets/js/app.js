@@ -9,7 +9,7 @@ var sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
 });
 
-var S = { user: null, profile: null, settings: null, platforms: [], services: [], ready: false, chat: [] };
+var S = { user: null, profile: null, settings: null, platforms: [], services: [], reviews: [], faq: [], unread: 0, ready: false, chat: [] };
 
 /* ---------- أدوات ---------- */
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -57,7 +57,14 @@ var ERR = {
   USER_NOT_FOUND: 'المستخدم مش موجود.',
   INVALID_STATUS: 'حالة غير معروفة.',
   DEPOSIT_NOT_FOUND: 'طلب الإيداع مش موجود.',
-  ORDER_NOT_FOUND: 'الطلب مش موجود.'
+  ORDER_NOT_FOUND: 'الطلب مش موجود.',
+  DUPLICATE_ORDER: 'الطلب دا مكرر: نفس اللينك اتعمل عليه طلب لنفس الخدمة قبل كده.',
+  DAILY_LIMIT: 'وصلت للحد الأقصى من الطلبات في اليوم. جرّب تاني بكره أو كلّم خدمة العملاء.',
+  COUPON_NOT_FOUND: 'الكود غير صحيح.',
+  COUPON_INACTIVE: 'الكود متوقف.',
+  COUPON_EXPIRED: 'الكود منتهي.',
+  COUPON_USED_UP: 'الكود وصل لأقصى عدد استخدامات.',
+  LOGIN_LOCKED: 'محاولات دخول كتير غلط. استنى شوية وجرّب تاني.'
 };
 function errText(err) {
   if (!err) return 'حصل خطأ غير متوقع.';
@@ -90,6 +97,18 @@ async function loadSettings() {
   var r = await sb.from('site_settings').select('*').limit(1).maybeSingle();
   if (r.data) S.settings = r.data;
 }
+async function loadExtras() {
+  var r = await sb.from('reviews').select('*').eq('is_published', true).order('sort_order').limit(12);
+  S.reviews = r.data || [];
+  var f = await sb.from('faq_items').select('*').eq('is_active', true).order('sort_order');
+  S.faq = f.data || [];
+}
+async function loadUnread() {
+  S.unread = 0;
+  if (!S.user) return;
+  var r = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', S.user.id).eq('is_read', false);
+  S.unread = r.count || 0;
+}
 async function loadCatalog() {
   var p = await sb.from('platforms').select('*').eq('is_active', true).order('sort_order');
   var s = await sb.from('services').select('*').eq('is_active', true).order('sort_order');
@@ -110,7 +129,9 @@ function renderHeader() {
   document.title = name + ' — متابعين ولايكات ومشاهدات لكل المنصات';
   var right = $('#hdrRight');
   if (S.user && S.profile) {
-    right.innerHTML = '<a class="balance-chip" href="#/account">رصيدك <b>' + esc(money(S.profile.balance)) + '</b></a>';
+    var bell = '<a class="bell-btn" href="#/notifications" aria-label="الإشعارات">🔔' +
+      (S.unread > 0 ? '<span class="bell-badge">' + (S.unread > 9 ? '9+' : S.unread) + '</span>' : '') + '</a>';
+    right.innerHTML = '<a class="balance-chip" href="#/account">رصيدك <b>' + esc(money(S.profile.balance)) + '</b></a>' + bell;
   } else if (S.user) {
     right.innerHTML = '<a class="chip-link" href="#/account">حسابي</a>';
   } else {
@@ -192,6 +213,12 @@ function viewHome() {
     '<div class="card row"><span class="pill gold">2</span><div><b>اشحن رصيدك</b><div class="small muted">فودافون كاش أو انستاباي — تبعت طلب إيداع، والمالك يوافق، والرصيد يزيد فورًا.</div></div></div>' +
     '<div class="card row"><span class="pill gold">3</span><div><b>اطلب الخدمة</b><div class="small muted">اختار المنصة والخدمة والكمية، والسعر بيتخصم من رصيدك.</div></div></div>' +
   '</div></section>' +
+  (S.reviews.length ? '<section class="section"><h2 class="section-title">آراء العملاء</h2>' +
+    '<div class="stack">' + S.reviews.map(function (r) {
+      return '<div class="card"><div class="row-between"><b>' + esc(r.name) + '</b>' +
+        '<span class="pill gold">' + '★★★★★'.slice(0, r.rating) + '</span></div>' +
+        '<div class="small" style="margin-top:6px;color:var(--ink-2)">' + esc(r.body) + '</div></div>';
+    }).join('') + '</div></section>' : '') +
   '<section class="section"><h2 class="section-title">شحن ألعاب</h2>' +
     '<div class="card row-between"><div><b>محتاج تشحن لعبة؟</b><div class="small muted">اضغط وهتفتح محادثة واتساب على طول مع خدمة العملاء.</div></div>' +
     '<a class="btn btn-gold btn-sm" href="' + esc(waLink(gamesWa(), 'مرحبًا، عايز أشحن لعبة')) + '" target="_blank" rel="noopener">شحن</a></div></section>' +
@@ -200,7 +227,7 @@ function viewHome() {
     '<div class="kv"><span>انستاباي</span><b>' + esc(st.instapay_number || '') + '</b></div>' +
     '<div class="small muted" style="margin-top:8px">' + esc(st.deposit_note || 'حوّل المبلغ وبعدها ابعت طلب إيداع من حسابك، والمالك يوافق ويضيف الرصيد.') + '</div>' +
     '<div style="margin-top:12px"><a class="btn btn-outline btn-block" href="#/deposit">اعمل طلب إيداع</a></div></div></section>' +
-  '<div class="footer">' + esc(st.site_name || 'رشق') + ' — كل الحقوق محفوظة<br>' +
+  '<div class="footer"><a href="#/how">كيف يعمل · الأسئلة الشائعة</a><br>' + esc(st.site_name || 'رشق') + ' — كل الحقوق محفوظة<br>' +
     '<a href="' + esc(st.whatsapp_channel || '#') + '" target="_blank" rel="noopener">تابع قناتنا عبر الواتساب</a> · ' +
     '<a href="' + esc(waLink(supportWa())) + '" target="_blank" rel="noopener">خدمة العملاء</a></div>';
 }
@@ -221,6 +248,7 @@ function viewLogin() {
 }
 function viewRegister() {
   var addMode = location.hash.indexOf('add=1') !== -1;
+  var refCode = new URLSearchParams((location.hash.split('?')[1] || '')).get('ref') || '';
   return '<div class="auth-wrap"><div class="auth-card">' +
     '<h2>' + (addMode ? 'اضافة حساب جديد' : 'انشاء حساب') + '</h2>' +
     '<p class="sub">' + (addMode ? 'هتسجّل حساب جديد وتدخل بيه. حسابك الحالي هيفضل موجود.' : 'كل عميل لازم يكون عنده حساب عشان يطلب أو يشحن.') + '</p>' +
@@ -230,6 +258,8 @@ function viewRegister() {
       '<div class="field"><label>البريد الإلكتروني</label><input class="input" type="email" name="email" required autocomplete="email" placeholder="name@example.com"></div>' +
       '<div class="field"><label>رقم الموبايل (اختياري)</label><input class="input" name="phone" inputmode="tel" placeholder="01xxxxxxxxx"></div>' +
       '<div class="field"><label>كلمة السر</label><input class="input" type="password" name="password" required minlength="6" autocomplete="new-password" placeholder="6 حروف أو أرقام على الأقل"></div>' +
+      (refCode ? '<div class="ok-box">هتسجل بكود إحالة: <b>' + esc(refCode) + '</b> — هيتم إضافة مكافأة للطرفين.</div>' : '') +
+      '<input type="hidden" name="ref" value="' + esc(refCode) + '">' +
       '<button class="btn btn-gold btn-block" type="submit">انشاء الحساب</button>' +
     '</form>' +
     '<div class="auth-alt">عندك حساب؟ <a href="#/login">تسجيل الدخول</a></div>' +
@@ -243,14 +273,21 @@ function authError(msg) {
 async function doLogin(form) {
   var email = form.email.value.trim(), pass = form.password.value;
   authError('');
+  var chk = await sb.rpc('login_check', { p_email: email });
+  if (chk.data && chk.data.locked) {
+    authError('محاولات دخول كتير غلط. استنى ' + Math.ceil((chk.data.remaining || 0) / 60) + ' دقيقة وجرّب تاني.');
+    return;
+  }
   var btn = form.querySelector('button[type=submit]');
   btn.disabled = true; btn.textContent = 'جاري الدخول…';
   var r = await sb.auth.signInWithPassword({ email: email, password: pass });
   btn.disabled = false; btn.textContent = 'دخول';
-  if (r.error) { authError(errText(r.error)); return; }
+  if (r.error) { await sb.rpc('login_record', { p_email: email, p_ok: false }); authError(errText(r.error)); return; }
+  await sb.rpc('login_record', { p_email: email, p_ok: true });
   S.user = r.data.user;
   await loadProfile();
   if (!S.profile) { await loadProfile(); }
+  await loadUnread();
   renderHeader();
   toast('أهلًا بيك 👋', 'ok');
   go(S.profile && S.profile.role === 'owner' ? '#/admin' : '#/account');
@@ -261,7 +298,8 @@ async function doRegister(form) {
   authError('');
   var btn = form.querySelector('button[type=submit]');
   btn.disabled = true; btn.textContent = 'جاري الانشاء…';
-  var r = await sb.auth.signUp({ email: email, password: pass, options: { data: { full_name: name, phone: phone } } });
+  var ref = form.ref ? form.ref.value.trim() : '';
+  var r = await sb.auth.signUp({ email: email, password: pass, options: { data: { full_name: name, phone: phone, ref: ref || null } } });
   btn.disabled = false; btn.textContent = 'انشاء الحساب';
   if (r.error) { authError(errText(r.error)); return; }
   if (!r.data.session) {
@@ -329,6 +367,10 @@ function openOrder(serviceId) {
     '<div class="field"><label>اللينك أو اليوزر</label>' +
       '<input class="input" id="ordLink" placeholder="https://... أو @username"></div>' +
     '<div class="field"><label>ملاحظة (اختياري)</label><input class="input" id="ordNote" placeholder="أي تفاصيل تحب تقولها"></div>' +
+    '<div class="field"><label>كود خصم (اختياري)</label><div class="row">' +
+      '<input class="input" id="ordCoupon" placeholder="مثال: WELCOME10" style="flex:1">' +
+      '<button class="btn btn-ghost btn-sm" id="ordCouponBtn">تطبيق</button></div>' +
+      '<div class="hint" id="ordCouponMsg"></div></div>' +
     '<div class="card" style="background:var(--soft);margin-bottom:12px"><div class="row-between"><span>الإجمالي</span>' +
       '<b id="ordTotal" style="font-size:20px;color:var(--gold-dark)">' + esc(money(0)) + '</b></div>' +
       '<div class="row-between small muted" style="margin-top:4px"><span>رصيدك</span><span>' + esc(money(S.profile ? S.profile.balance : 0)) + '</span></div></div>' +
@@ -336,12 +378,28 @@ function openOrder(serviceId) {
     '<div class="hint center" style="margin-top:8px">السعر بيتخصم من رصيدك فورًا بعد التأكيد.</div>'
   );
   var qtyEl = $('#ordQty');
+  window.__couponPercent = 0;
   function recalc() {
     var q = parseInt(qtyEl.value, 10) || 0;
-    $('#ordTotal').textContent = money(s.price_per_1000 * q / 1000);
+    var base = s.price_per_1000 * q / 1000;
+    var disc = window.__couponPercent ? base * window.__couponPercent / 100 : 0;
+    $('#ordTotal').innerHTML = disc > 0
+      ? '<span style="text-decoration:line-through;color:var(--muted);font-size:14px">' + esc(money(base)) + '</span> ' + esc(money(base - disc))
+      : esc(money(base));
   }
   qtyEl.addEventListener('input', recalc);
   recalc();
+  var cb = $('#ordCouponBtn');
+  if (cb) cb.addEventListener('click', async function () {
+    var code = ($('#ordCoupon').value || '').trim();
+    var msg = $('#ordCouponMsg');
+    if (!code) { window.__couponPercent = 0; msg.textContent = ''; recalc(); return; }
+    var r = await sb.rpc('validate_coupon', { p_code: code });
+    if (r.error) { window.__couponPercent = 0; msg.innerHTML = '<span style="color:var(--red)">' + esc(errText(r.error)) + '</span>'; recalc(); return; }
+    window.__couponPercent = r.data.percent;
+    msg.innerHTML = '<span style="color:var(--green)">تم تطبيق خصم ' + r.data.percent + '%</span>';
+    recalc();
+  });
 }
 
 async function submitOrder(serviceId) {
@@ -356,11 +414,13 @@ async function submitOrder(serviceId) {
   if (link.length < 4) { box.innerHTML = '<div class="error-box">' + ERR.INVALID_LINK + '</div>'; return; }
   var btn = $('#ordSubmit');
   btn.disabled = true; btn.textContent = 'جاري التأكيد…';
-  var r = await sb.rpc('place_order', { p_service_id: serviceId, p_link: link, p_quantity: q, p_note: note || null });
+  var coupon = ($('#ordCoupon') && $('#ordCoupon').value.trim()) || null;
+  var r = await sb.rpc('place_order', { p_service_id: serviceId, p_link: link, p_quantity: q, p_note: note || null, p_coupon: coupon });
   btn.disabled = false; btn.textContent = 'تأكيد الطلب';
   if (r.error) { box.innerHTML = '<div class="error-box">' + esc(errText(r.error)) + '</div>'; return; }
   closeModal();
   await loadProfile();
+  await loadUnread();
   renderHeader();
   toast('تم استلام طلبك ✅', 'ok');
   go('#/account');
@@ -414,7 +474,7 @@ var ACC_TAB = 'orders';
 function statusPill(s) {
   var map = {
     pending: ['amber', 'قيد الانتظار'], processing: ['blue', 'جاري التنفيذ'],
-    completed: ['green', 'مكتمل'], canceled: ['red', 'ملغي'],
+    completed: ['green', 'مكتمل'], canceled: ['red', 'ملغي'], rejected: ['red', 'مرفوض'],
     approved: ['green', 'مقبول'], rejected: ['red', 'مرفوض']
   };
   var v = map[s] || ['', s];
@@ -433,7 +493,7 @@ async function viewAccount(tab) {
     (p.is_blocked ? '<div class="error-box" style="margin-top:10px">حسابك موقوف. كلّم خدمة العملاء.</div>' : '') +
   '</div>';
   var tabs = '<div class="tabs" style="margin-top:14px">' +
-    ['orders:طلباتي', 'deposits:إيداعاتي', 'profile:بياناتي'].map(function (t) {
+    ['orders:طلباتي', 'deposits:إيداعاتي', 'referral:الإحالات', 'profile:بياناتي'].map(function (t) {
       var k = t.split(':')[0];
       return '<button class="tab' + (ACC_TAB === k ? ' active' : '') + '" data-acctab="' + k + '">' + t.split(':')[1] + '</button>';
     }).join('') + '</div>';
@@ -456,6 +516,25 @@ async function viewAccount(tab) {
         (x.sender_number ? ' · من ' + esc(x.sender_number) : '') + '</div>' +
         '<div class="small muted">' + esc(dt(x.created_at)) + (x.admin_note ? ' · ' + esc(x.admin_note) : '') + '</div></div>';
     }).join('') : '<div class="empty">مفيش طلبات إيداع. <a href="#/deposit">اعمل طلب</a></div>';
+  } else if (ACC_TAB === 'referral') {
+    var code = (S.profile && S.profile.referral_code) || '';
+    var link = location.origin + location.pathname + '#/register?ref=' + encodeURIComponent(code);
+    var rr = await sb.from('referrals').select('*').eq('referrer_id', S.user.id);
+    var refs = rr.data || [];
+    var credited = refs.filter(function (x) { return x.status === 'credited'; });
+    var earned = credited.reduce(function (a, b) { return a + num(b.amount); }, 0);
+    body = '<div class="card"><div class="row-between"><b>كود الإحالة</b><span class="pill gold">' + esc(code) + '</span></div>' +
+      '<div class="small muted" style="margin-top:8px">شارك اللينك دا. كل حساب جديد يسجل بيه، انت وهو بتاخدوا مكافأة على رصيدكم.</div>' +
+      '<div class="field" style="margin-top:12px"><input class="input" id="refLink" value="' + esc(link) + '" readonly></div>' +
+      '<button class="btn btn-gold btn-block" data-copy="' + esc(link) + '">نسخ لينك الإحالة</button></div>' +
+      '<div class="stat-grid" style="margin-top:11px">' +
+        '<div class="stat"><span>حسابات مسجلة بكودك</span><b>' + refs.length + '</b></div>' +
+        '<div class="stat"><span>مكافآت مضافة</span><b>' + credited.length + '</b></div>' +
+        '<div class="stat"><span>إجمالي المكاسب</span><b style="font-size:16px">' + esc(money(earned)) + '</b></div>' +
+      '</div>' +
+      (refs.length ? '<div class="card" style="margin-top:11px">' + refs.map(function (x) {
+        return '<div class="kv"><span>' + esc(dt(x.created_at)) + '</span><b>' + (x.status === 'credited' ? 'مضافة ' + money(x.amount) : 'مستنية أول إيداع') + '</b></div>';
+      }).join('') + '</div>' : '');
   } else {
     body = '<div class="card"><form id="profForm">' +
       '<div class="field"><label>الاسم</label><input class="input" name="full_name" value="' + esc(p.full_name || '') + '"></div>' +
@@ -614,7 +693,8 @@ async function viewAdmin(section) {
   if (!isOwner()) return '<div class="empty">الصفحة دي للمالك بس.<br><br><a class="btn btn-ghost" href="#/">الرئيسية</a></div>';
   section = section || 'overview';
   var tabs = [['overview', 'نظرة عامة'], ['deposits', 'الإيداعات'], ['orders', 'الطلبات'],
-    ['services', 'الخدمات'], ['platforms', 'المنصات'], ['customers', 'العملاء'], ['settings', 'الإعدادات']];
+    ['services', 'الخدمات'], ['platforms', 'المنصات'], ['coupons', 'الكوبونات'],
+    ['reviews', 'التقييمات'], ['faq', 'الأسئلة'], ['customers', 'العملاء'], ['settings', 'الإعدادات']];
   var nav = '<div class="tabs" style="margin-top:16px">' + tabs.map(function (t) {
     return '<button class="tab' + (section === t[0] ? ' active' : '') + '" data-admintab="' + t[0] + '">' + t[1] + '</button>';
   }).join('') + '</div>';
@@ -678,7 +758,7 @@ async function viewAdmin(section) {
           '<td class="small" style="max-width:180px;word-break:break-all">' + esc(x.link) + '</td>' +
           '<td class="small">' + esc(dt(x.created_at)) + '</td><td>' + statusPill(x.status) + '</td>' +
           '<td><select class="input" data-orderstatus="' + x.id + '">' +
-            ['pending:قيد الانتظار', 'processing:جاري التنفيذ', 'completed:مكتمل', 'canceled:ملغي (استرجاع)'].map(function (s) {
+            ['pending:قيد الانتظار', 'processing:جاري التنفيذ', 'completed:مكتمل', 'rejected:مرفوض (استرجاع)', 'canceled:ملغي (استرجاع)'].map(function (s) {
               var k = s.split(':')[0];
               return '<option value="' + k + '"' + (x.status === k ? ' selected' : '') + '>' + s.split(':')[1] + '</option>';
             }).join('') + '</select></td></tr>';
@@ -742,6 +822,56 @@ async function viewAdmin(section) {
       }).join('') + '</tbody></table></div>';
   }
 
+
+  else if (section === 'coupons') {
+    var cps = await sb.from('coupons').select('*').order('created_at', { ascending: false }).limit(200);
+    var cl = cps.data || [];
+    body = '<div class="card" style="margin-top:12px"><b>كوبون جديد</b><div class="stack" style="margin-top:10px">' +
+      '<input class="input" id="cpCode" placeholder="الكود (مثال: WELCOME10)">' +
+      '<div class="row"><input class="input" id="cpPercent" type="number" placeholder="نسبة الخصم %" min="1" max="100">' +
+      '<input class="input" id="cpMax" type="number" placeholder="أقصى استخدامات (اختياري)"></div>' +
+      '<button class="btn btn-gold" id="addCouponBtn">إضافة كوبون</button></div></div>' +
+      '<div class="table-wrap" style="margin-top:12px">' + (cl.length ? '<table><thead><tr><th>الكود</th><th>الخصم</th><th>الاستخدامات</th><th>الحالة</th><th></th></tr></thead><tbody>' +
+        cl.map(function (c) {
+          return '<tr><td><b>' + esc(c.code) + '</b></td><td>' + c.percent + '%</td>' +
+            '<td>' + c.uses + (c.max_uses ? ' / ' + c.max_uses : '') + '</td>' +
+            '<td>' + (c.is_active ? '<span class="pill green">شغال</span>' : '<span class="pill red">متوقف</span>') + '</td>' +
+            '<td><button class="btn btn-ghost btn-sm" data-cptoggle="' + c.id + '" data-to="' + (c.is_active ? '0' : '1') + '">' + (c.is_active ? 'إيقاف' : 'تشغيل') + '</button> ' +
+            '<button class="btn btn-danger btn-sm" data-cpdel="' + c.id + '">حذف</button></td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="empty">مفيش كوبونات.</div>') + '</div>';
+  }
+
+  else if (section === 'reviews') {
+    var rv = await sb.from('reviews').select('*').order('sort_order');
+    var rl = rv.data || [];
+    body = '<div class="card" style="margin-top:12px"><b>تقييم جديد</b><div class="stack" style="margin-top:10px">' +
+      '<input class="input" id="rvName" placeholder="اسم العميل">' +
+      '<select class="input" id="rvRating"><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select>' +
+      '<textarea class="input" id="rvBody" placeholder="نص التقييم"></textarea>' +
+      '<button class="btn btn-gold" id="addReviewBtn">إضافة تقييم</button></div></div>' +
+      '<div class="stack" style="margin-top:12px">' + (rl.length ? rl.map(function (r) {
+        return '<div class="card"><div class="row-between"><b>' + esc(r.name) + '</b><span class="pill gold">' + '★★★★★'.slice(0, r.rating) + '</span></div>' +
+          '<div class="small muted" style="margin-top:6px">' + esc(r.body) + '</div>' +
+          '<div class="row" style="margin-top:10px"><button class="btn btn-ghost btn-sm" data-rvtoggle="' + r.id + '" data-to="' + (r.is_published ? '0' : '1') + '">' +
+          (r.is_published ? 'إخفاء' : 'نشر') + '</button>' +
+          '<button class="btn btn-danger btn-sm" data-rvdel="' + r.id + '">حذف</button></div></div>';
+      }).join('') : '<div class="empty">مفيش تقييمات.</div>') + '</div>';
+  }
+
+  else if (section === 'faq') {
+    var fq = await sb.from('faq_items').select('*').order('sort_order');
+    var fl = fq.data || [];
+    body = '<div class="card" style="margin-top:12px"><b>سؤال جديد</b><div class="stack" style="margin-top:10px">' +
+      '<input class="input" id="fqQ" placeholder="السؤال">' +
+      '<textarea class="input" id="fqA" placeholder="الجواب"></textarea>' +
+      '<button class="btn btn-gold" id="addFaqBtn">إضافة سؤال</button></div></div>' +
+      '<div class="stack" style="margin-top:12px">' + (fl.length ? fl.map(function (f) {
+        return '<div class="card"><div class="row-between"><b>' + esc(f.question) + '</b>' +
+          '<button class="btn btn-danger btn-sm" data-fqdel="' + f.id + '">حذف</button></div>' +
+          '<div class="small muted" style="margin-top:6px">' + esc(f.answer) + '</div></div>';
+      }).join('') : '<div class="empty">مفيش أسئلة.</div>') + '</div>';
+  }
+
   else if (section === 'settings') {
     var s = S.settings || {};
     body = '<div class="card" style="margin-top:12px"><form id="settingsForm">' +
@@ -756,6 +886,11 @@ async function viewAdmin(section) {
       '<div class="field"><label>أقل مبلغ إيداع</label><input class="input" name="min_deposit" type="number" step="1" value="' + num(s.min_deposit) + '"></div>' +
       '<div class="field"><label>ملاحظة تحت صفحة الإيداع</label><textarea class="input" name="deposit_note">' + esc(s.deposit_note || '') + '</textarea></div>' +
       '<div class="field"><label>شريط تنبيه في الرئيسية (اختياري)</label><textarea class="input" name="notice">' + esc(s.notice || '') + '</textarea></div>' +
+      '<div class="field"><label>مكافأة الإحالة (لكل طرف)</label><input class="input" name="referral_reward" type="number" step="1" value="' + num(s.referral_reward) + '"></div>' +
+      '<div class="field"><label>متى تُضاف مكافأة الإحالة؟</label><select class="input" name="referral_after_deposit">' +
+        '<option value="0"' + (s.referral_after_deposit ? '' : ' selected') + '>عند تسجيل الحساب الجديد</option>' +
+        '<option value="1"' + (s.referral_after_deposit ? ' selected' : '') + '>بعد أول إيداع للحساب الجديد (أأمن)</option></select></div>' +
+      '<div class="field"><label>أقصى عدد طلبات للحساب في 24 ساعة</label><input class="input" name="max_orders_per_day" type="number" step="1" value="' + num(s.max_orders_per_day) + '"></div>' +
       '<div class="field"><label>قاعدة معرفة الشات AI (كل سطر سؤال وجوابه)</label><textarea class="input" name="ai_kb" style="min-height:120px">' + esc(s.ai_kb || '') + '</textarea></div>' +
       '<button class="btn btn-gold btn-block" type="submit">حفظ الإعدادات</button></form></div>';
   }
@@ -779,6 +914,9 @@ async function saveSettings(form) {
     deposit_note: f('deposit_note'),
     notice: f('notice'),
     ai_kb: f('ai_kb'),
+    referral_reward: num(f('referral_reward')),
+    referral_after_deposit: f('referral_after_deposit') === '1',
+    max_orders_per_day: num(f('max_orders_per_day')) || 20,
     updated_at: new Date().toISOString()
   };
   var r = await sb.from('site_settings').update(patch).eq('id', 1);
@@ -840,7 +978,13 @@ async function rejectDeposit(id) {
   router();
 }
 async function setOrderStatus(id, status) {
-  var r = await sb.rpc('set_order_status', { p_order_id: id, p_status: status, p_note: null });
+  var note = null;
+  if (status === 'rejected') {
+    var v = prompt('سبب الرفض (هيوصل للعميل في الإشعار):');
+    if (v === null) { router(); return; }
+    note = v;
+  }
+  var r = await sb.rpc('set_order_status', { p_order_id: id, p_status: status, p_note: note });
   if (r.error) { toast(errText(r.error), 'err'); return; }
   toast(status === 'canceled' ? 'تم إلغاء الطلب ورجّعنا الرصيد' : 'تم تحديث حالة الطلب ✅', 'ok');
   router();
@@ -861,6 +1005,115 @@ async function toggleBlock(id, blocked) {
   if (r.error) { toast(errText(r.error), 'err'); return; }
   toast('تم التحديث ✅', 'ok');
   router();
+}
+
+
+/* ===========================================================
+   الإشعارات
+   =========================================================== */
+async function viewNotifications() {
+  if (!S.user) return '<div class="empty">لازم تسجّل دخول.<br><br><a class="btn btn-gold" href="#/login">تسجيل الدخول</a></div>';
+  var r = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(60);
+  var list = r.data || [];
+  var body = list.length ? list.map(function (n) {
+    return '<div class="card"' + (n.is_read ? '' : ' style="border-color:var(--gold-3);background:linear-gradient(160deg,#fffdf7,#fff)"') + '>' +
+      '<div class="row-between"><b>' + esc(n.title) + '</b><span class="small muted">' + esc(dt(n.created_at)) + '</span></div>' +
+      (n.body ? '<div class="small" style="margin-top:6px;color:var(--ink-2)">' + esc(n.body) + '</div>' : '') + '</div>';
+  }).join('') : '<div class="empty">مفيش إشعارات لسا.</div>';
+  return '<div class="row-between" style="margin-top:16px"><h2 class="section-title" style="margin:0">الإشعارات</h2>' +
+    '<button class="btn btn-ghost btn-sm" id="markReadBtn">تعليم الكل كمقروء</button></div>' + body;
+}
+async function markAllRead() {
+  var r = await sb.rpc('mark_notifications_read');
+  if (r.error) { toast(errText(r.error), 'err'); return; }
+  S.unread = 0; renderHeader(); toast('تم تعليم الكل كمقروء ✅', 'ok'); router();
+}
+
+/* ===========================================================
+   كيف يعمل + الأسئلة الشائعة
+   =========================================================== */
+function viewHow() {
+  var st = S.settings || {};
+  var steps = [
+    ['اعمل حساب', 'التسجيل بالبريد وكلمة سر. مفيش استخدام من غير حساب.'],
+    ['اشحن رصيدك', 'حوّل على فودافون كاش ' + (st.vodafone_number || '') + ' أو انستاباي ' + (st.instapay_number || '') + '، وبعدها ابعت طلب إيداع من صفحة «ايداع». الإدارة توافق والرصيد يزيد.'],
+    ['اختار الخدمة', 'من الرئيسية اختار المنصة، بعدها الخدمة (متابعين/لايكات/مشاهدات/ريبوست)، حدد الكمية وحط اللينك.'],
+    ['تابع الطلب', 'السعر بيتخصم من رصيدك فورًا، والطلب بيظهر في «طلباتي» بحالته. لو اترفض أو اتلغى بيرجع المبلغ.'],
+    ['محتاج مساعدة؟', 'شات AI بيرد على أسئلتك، ولو محتاج حد من الفريق اضغط «كلّم خدمة العملاء» على واتساب.']
+  ];
+  return '<section style="margin-top:16px"><h1 style="font-size:24px;margin:0 0 6px">كيف يعمل الموقع</h1>' +
+    '<div class="small muted" style="margin-bottom:16px">5 خطوات من التسجيل لحد تنفيذ الطلب.</div>' +
+    '<div class="stack">' + steps.map(function (s, i) {
+      return '<div class="card row" style="align-items:flex-start"><span class="pill gold">' + (i + 1) + '</span>' +
+        '<div><b>' + esc(s[0]) + '</b><div class="small muted" style="margin-top:3px">' + esc(s[1]) + '</div></div></div>';
+    }).join('') + '</div></section>' +
+    '<section class="section"><h2 class="section-title">الأسئلة الشائعة</h2>' +
+    '<div class="stack">' + (S.faq.length ? S.faq.map(function (f) {
+      return '<details class="card faq"><summary>' + esc(f.question) + '</summary>' +
+        '<div class="small muted" style="margin-top:8px;line-height:1.9">' + esc(f.answer) + '</div></details>';
+    }).join('') : '<div class="empty">مفيش أسئلة مضافة.</div>') + '</div></section>' +
+    '<div class="card" style="margin-top:16px"><b>لسه عندك سؤال؟</b>' +
+      '<div class="small muted">كلّم خدمة العملاء على واتساب أو اسأل الشات.</div>' +
+      '<div class="row" style="margin-top:10px"><a class="btn btn-gold btn-sm" href="' + esc(waLink(supportWa(), 'مرحبًا، عندي سؤال')) + '" target="_blank" rel="noopener">واتساب</a>' +
+      '<a class="btn btn-ghost btn-sm" href="#/support">شات AI</a></div></div>';
+}
+
+/* ===========================================================
+   إدارة: كوبونات / تقييمات / أسئلة
+   =========================================================== */
+async function addCoupon() {
+  var code = ($('#cpCode').value || '').trim().toUpperCase();
+  var percent = parseInt($('#cpPercent').value, 10);
+  var maxUses = parseInt($('#cpMax').value, 10);
+  if (!code || !(percent > 0 && percent <= 100)) { toast('اكتب كود ونسبة من 1 لـ 100', 'err'); return; }
+  var r = await sb.from('coupons').insert({ code: code, percent: percent, max_uses: isNaN(maxUses) ? null : maxUses });
+  if (r.error) { toast(errText(r.error) + ' — ممكن الكود موجود قبل كده', 'err'); return; }
+  toast('تمت إضافة الكوبون ✅', 'ok'); router();
+}
+async function toggleCoupon(id, active) {
+  var r = await sb.from('coupons').update({ is_active: active === '1' }).eq('id', id);
+  if (r.error) { toast(errText(r.error), 'err'); return; }
+  toast('تم التحديث ✅', 'ok'); router();
+}
+async function deleteCoupon(id) {
+  if (!confirm('متأكد تحذف الكوبون؟')) return;
+  var r = await sb.from('coupons').delete().eq('id', id);
+  if (r.error) { toast(errText(r.error), 'err'); return; }
+  toast('تم الحذف', 'ok'); router();
+}
+async function addReview() {
+  var name = ($('#rvName').value || '').trim();
+  var rating = parseInt($('#rvRating').value, 10) || 5;
+  var body = ($('#rvBody').value || '').trim();
+  if (!name || !body) { toast('اكتب الاسم والتعليق', 'err'); return; }
+  var r = await sb.from('reviews').insert({ name: name, rating: rating, body: body, is_published: true });
+  if (r.error) { toast(errText(r.error), 'err'); return; }
+  await loadExtras(); toast('تمت إضافة التقييم ✅', 'ok'); router();
+}
+async function toggleReview(id, pub) {
+  var r = await sb.from('reviews').update({ is_published: pub === '1' }).eq('id', id);
+  if (r.error) { toast(errText(r.error), 'err'); return; }
+  await loadExtras(); toast('تم التحديث ✅', 'ok'); router();
+}
+async function deleteReview(id) {
+  if (!confirm('متأكد تحذف التقييم؟')) return;
+  var r = await sb.from('reviews').delete().eq('id', id);
+  if (r.error) { toast(errText(r.error), 'err'); return; }
+  await loadExtras(); toast('تم الحذف', 'ok'); router();
+}
+async function addFaq() {
+  var q = ($('#fqQ').value || '').trim();
+  var a = ($('#fqA').value || '').trim();
+  if (!q || !a) { toast('اكتب السؤال والجواب', 'err'); return; }
+  var r = await sb.from('faq_items').insert({ question: q, answer: a, sort_order: (S.faq.length + 1) });
+  if (r.error) { toast(errText(r.error), 'err'); return; }
+  await loadExtras(); toast('تمت الإضافة ✅', 'ok'); router();
+}
+async function deleteFaq(id) {
+  if (!confirm('متأكد تحذف السؤال؟')) return;
+  var r = await sb.from('faq_items').delete().eq('id', id);
+  if (r.error) { toast(errText(r.error), 'err'); return; }
+  await loadExtras(); toast('تم الحذف', 'ok'); router();
 }
 
 /* ===========================================================
@@ -884,6 +1137,8 @@ async function router() {
     else if (seg[0] === 'support') html = viewSupport();
     else if (seg[0] === 'games') html = viewGames();
     else if (seg[0] === 'admin') html = await viewAdmin(seg[1]);
+    else if (seg[0] === 'notifications') html = await viewNotifications();
+    else if (seg[0] === 'how') html = viewHow();
     else html = '<div class="empty">الصفحة مش موجودة. <a href="#/">الرئيسية</a></div>';
   } catch (e) {
     html = '<div class="empty">حصل خطأ في تحميل الصفحة. جرّب تحديث الصفحة.<br><span class="small muted">' + esc(String(e && e.message || e)) + '</span></div>';
@@ -953,6 +1208,15 @@ function wire() {
   document.addEventListener('click', function (e) {
     if (e.target && e.target.id === 'chatSend') { sendChat($('#chatText').value); }
     if (e.target && e.target.id === 'addServiceBtn') { addService(); }
+    if (e.target && e.target.id === 'markReadBtn') { markAllRead(); }
+    if (e.target && e.target.id === 'addCouponBtn') { addCoupon(); }
+    if (e.target && e.target.id === 'addReviewBtn') { addReview(); }
+    if (e.target && e.target.id === 'addFaqBtn') { addFaq(); }
+    var cp = e.target.closest('[data-cptoggle]'); if (cp) { toggleCoupon(cp.getAttribute('data-cptoggle'), cp.getAttribute('data-to')); }
+    var cpd = e.target.closest('[data-cpdel]'); if (cpd) { deleteCoupon(cpd.getAttribute('data-cpdel')); }
+    var rv = e.target.closest('[data-rvtoggle]'); if (rv) { toggleReview(rv.getAttribute('data-rvtoggle'), rv.getAttribute('data-to')); }
+    var rvd = e.target.closest('[data-rvdel]'); if (rvd) { deleteReview(rvd.getAttribute('data-rvdel')); }
+    var fqd = e.target.closest('[data-fqdel]'); if (fqd) { deleteFaq(fqd.getAttribute('data-fqdel')); }
     if (e.target && e.target.id === 'menuBtn') { openDrawer(); }
     if (e.target && e.target.id === 'drawerClose') { closeDrawer(); }
     if (e.target && e.target.id === 'drawerMask') { closeDrawer(); }
@@ -971,8 +1235,9 @@ async function boot() {
   wire();
   var sess = await sb.auth.getSession();
   S.user = sess && sess.data && sess.data.session ? sess.data.session.user : null;
-  await Promise.all([loadSettings(), loadCatalog()]);
+  await Promise.all([loadSettings(), loadCatalog(), loadExtras()]);
   await loadProfile();
+  await loadUnread();
   renderHeader();
   await router();
   sb.auth.onAuthStateChange(function (ev, session) {
