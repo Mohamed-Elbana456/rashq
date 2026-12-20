@@ -317,7 +317,7 @@ async function doRegister(form) {
   await loadProfile();
   renderHeader();
   toast('تم انشاء الحساب ✅', 'ok');
-  go('#/account');
+  go('#/');
 }
 async function doLogout() {
   await sb.auth.signOut();
