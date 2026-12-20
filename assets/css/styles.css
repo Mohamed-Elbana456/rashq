@@ -330,3 +330,17 @@ details.faq summary:after{content:'+';color:var(--gold-dark);font-size:19px;font
 details.faq[open] summary:after{transform:rotate(45deg)}
 details.faq[open] summary{color:var(--gold-dark)}
 details.faq > div{padding:0 17px 16px}
+
+/* ---------- v5: منع تغطية الأزرار الأساسية + موبايل ---------- */
+.container{padding-bottom:130px}
+.wa-fab{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+@media (max-width:520px){
+  .wa-fab{padding:0;width:54px;height:54px;border-radius:50%;justify-content:center;bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+  .wa-fab .wa-label{display:none}
+  .wa-fab svg{width:24px;height:24px}
+  .auth-wrap{padding-bottom:20px}
+  .auth-card{padding:20px 18px}
+  .btn{padding:15px 22px}
+}
+/* أي زر أساسي في آخر الصفحة يفضل ظاهر فوق أي عنصر عائم */
+.auth-card .btn-block,.modal .btn-block{margin-bottom:6px}
