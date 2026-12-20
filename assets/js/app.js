@@ -165,11 +165,16 @@ function renderHeader() {
   }).join('');
   $('#drawerFoot').innerHTML = 'خدمة العملاء: <a href="' + esc(waLink(supportWa())) + '" target="_blank" rel="noopener">واتساب</a>' +
     '<br>قناة واتساب: <a href="' + esc((S.settings && S.settings.whatsapp_channel) || '#') + '" target="_blank" rel="noopener">تابع قناتنا</a>';
+  updateFab();
+}
+function updateFab() {
   var fab = $('#waFab');
-  if (S.settings && S.settings.whatsapp_support !== undefined) {
-    fab.classList.remove('hidden');
-    fab.href = waLink(supportWa(), 'مرحبًا، محتاج مساعدة في موقع ' + name);
-  }
+  if (!fab) return;
+  var seg = (location.hash.replace(/^#/, '').split('?')[0] || '/').split('/').filter(Boolean);
+  var blocked = ['login', 'register', 'support', 'deposit'];
+  var hide = !S.user || blocked.indexOf(seg[0] || '') !== -1;
+  fab.classList.toggle('hidden', hide);
+  if (!hide) fab.href = waLink(supportWa(), 'مرحبًا، محتاج مساعدة في موقع ' + ((S.settings && S.settings.site_name) || 'رشق'));
 }
 function openDrawer() { $('#drawer').classList.add('open'); $('#drawerMask').classList.add('open'); }
 function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawerMask').classList.remove('open'); }
@@ -1188,11 +1193,7 @@ async function router() {
     html = '<div class="empty">حصل خطأ في تحميل الصفحة. جرّب تحديث الصفحة.<br><span class="small muted">' + esc(String(e && e.message || e)) + '</span></div>';
   }
   app.innerHTML = html;
-  var fab = $('#waFab');
-  if (fab) {
-    var hideFab = !S.user || seg[0] === 'login' || seg[0] === 'register' || seg[0] === 'support' || seg[0] === 'deposit';
-    fab.classList.toggle('hidden', hideFab);
-  }
+  updateFab();
   window.scrollTo(0, 0);
   var sc = $('#chatScroll'); if (sc) sc.scrollTop = sc.scrollHeight;
 }
