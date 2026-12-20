@@ -1190,7 +1190,7 @@ async function router() {
   app.innerHTML = html;
   var fab = $('#waFab');
   if (fab) {
-    var hideFab = !S.user || seg[0] === 'login' || seg[0] === 'register' || seg[0] === 'support';
+    var hideFab = !S.user || seg[0] === 'login' || seg[0] === 'register' || seg[0] === 'support' || seg[0] === 'deposit';
     fab.classList.toggle('hidden', hideFab);
   }
   window.scrollTo(0, 0);
