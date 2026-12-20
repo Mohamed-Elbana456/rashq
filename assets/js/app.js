@@ -294,7 +294,7 @@ async function doLogin(form) {
   await loadUnread();
   renderHeader();
   toast('أهلًا بيك 👋', 'ok');
-  go(S.profile && S.profile.role === 'owner' ? '#/admin' : '#/account');
+  go(S.profile && S.profile.role === 'owner' ? '#/admin' : '#/');
 }
 async function doRegister(form) {
   var email = form.email.value.trim(), pass = form.password.value;
@@ -1164,6 +1164,13 @@ async function router() {
   var app = $('#app');
   var html = '';
   var seg = path.split('/').filter(Boolean);
+
+  /* بوابة الحساب: مفيش أي صفحة قبل تسجيل الدخول */
+  var openRoutes = ['login', 'register'];
+  if (!S.user && openRoutes.indexOf(seg[0] || '') === -1) {
+    location.hash = '#/login';
+    return;
+  }
   try {
     if (seg.length === 0) html = viewHome();
     else if (seg[0] === 'p' && seg[1]) html = viewPlatform(seg[1]);
@@ -1181,6 +1188,11 @@ async function router() {
     html = '<div class="empty">حصل خطأ في تحميل الصفحة. جرّب تحديث الصفحة.<br><span class="small muted">' + esc(String(e && e.message || e)) + '</span></div>';
   }
   app.innerHTML = html;
+  var fab = $('#waFab');
+  if (fab) {
+    var hideFab = !S.user || seg[0] === 'login' || seg[0] === 'register' || seg[0] === 'support';
+    fab.classList.toggle('hidden', hideFab);
+  }
   window.scrollTo(0, 0);
   var sc = $('#chatScroll'); if (sc) sc.scrollTop = sc.scrollHeight;
 }
