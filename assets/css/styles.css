@@ -313,3 +313,20 @@ td .input{padding:8px 10px;border-radius:11px;font-size:13px}
 @media (prefers-reduced-motion: reduce){
   *{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
 }
+
+/* ---------- v2 additions: bell, faq, stars ---------- */
+.bell-btn{position:relative;width:42px;height:42px;border-radius:13px;border:1px solid var(--line);background:#fff;
+  display:grid;place-items:center;font-size:17px;box-shadow:var(--shadow-s);
+  transition:transform .14s var(--ease),border-color .14s}
+.bell-btn:hover{border-color:var(--gold-3)}
+.bell-btn:active{transform:scale(.96)}
+.bell-badge{position:absolute;top:-5px;left:-5px;background:var(--red);color:#fff;border-radius:999px;
+  font-size:10px;font-weight:900;padding:1px 5px;border:2px solid #fff;line-height:1.5}
+details.faq{padding:0;overflow:hidden}
+details.faq summary{cursor:pointer;font-weight:800;font-size:14.5px;padding:15px 17px;list-style:none;
+  display:flex;align-items:center;justify-content:space-between;gap:10px}
+details.faq summary::-webkit-details-marker{display:none}
+details.faq summary:after{content:'+';color:var(--gold-dark);font-size:19px;font-weight:900;transition:transform .2s var(--ease)}
+details.faq[open] summary:after{transform:rotate(45deg)}
+details.faq[open] summary{color:var(--gold-dark)}
+details.faq > div{padding:0 17px 16px}
