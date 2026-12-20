@@ -170,6 +170,7 @@ function viewHome() {
   var cards = active.map(platformCard).join('');
   return '' +
   '<section class="hero">' +
+    '<div class="eyebrow">✦ أسعار واضحة · تنفيذ سريع · دعم على واتساب</div>' +
     '<h1>مرحبًا بك في <em>' + esc(st.site_name || 'رشق') + '</em></h1>' +
     '<p>' + esc(st.site_tagline || 'أقوى موقع رشق في الوطن العربي') + '</p>' +
     '<div class="hero-actions">' +
@@ -591,7 +592,16 @@ async function sendChat(text) {
   if (!t) return;
   pushChat('user', t);
   var box = $('#chatText'); if (box) box.value = '';
+  var sc = $('#chatScroll'), tip = null;
+  if (sc) {
+    tip = document.createElement('div');
+    tip.className = 'msg bot typing';
+    tip.innerHTML = '<i></i><i></i><i></i>';
+    sc.appendChild(tip);
+    sc.scrollTop = sc.scrollHeight;
+  }
   var reply = await supportAnswer(t);
+  if (tip && tip.parentNode) tip.parentNode.removeChild(tip);
   pushChat('assistant', reply);
 }
 
