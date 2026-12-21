@@ -5,18 +5,9 @@
 
 create extension if not exists pgcrypto;
 
--- ---------- 1. owner allowlist (never exposed through the API) ----------
-create table if not exists public.owner_allowlist (
-  email      text primary key,
-  note       text,
-  created_at timestamptz not null default now()
-);
-alter table public.owner_allowlist enable row level security;
-revoke all on public.owner_allowlist from anon, authenticated;
-
-insert into public.owner_allowlist (email, note)
-values ('real.sex.mode@gmail.com', 'owner')
-on conflict (email) do nothing;
+-- ---------- 1. المالكين ----------
+-- الملكية بتتربط بالحساب (user_id) عن طريق جدول public.owners اللي بيتعمل في
+-- schema_v5.sql (كود تفعيل لمرة واحدة أو إضافة من مالك موجود). مفيش ترقية بالإيميل.
 
 -- ---------- 2. profiles ----------
 create table if not exists public.profiles (
@@ -48,10 +39,7 @@ begin
     new.id,
     new.email,
     nullif(coalesce(new.raw_user_meta_data->>'full_name', ''), ''),
-    case when exists (
-      select 1 from public.owner_allowlist a
-      where lower(a.email) = lower(coalesce(new.email, ''))
-    ) then 'owner' else 'customer' end
+    'customer'
   )
   on conflict (id) do nothing;
   return new;
