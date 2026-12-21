@@ -98,7 +98,7 @@ begin
   if v_uid is null then raise exception 'AUTH_REQUIRED'; end if;
   if coalesce(btrim(p_code),'') = '' then raise exception 'INVALID_CODE'; end if;
 
-  v_hash := encode(digest(upper(btrim(p_code)), 'sha256'), 'hex');
+  v_hash := encode(sha256(convert_to(upper(btrim(p_code)), 'UTF8')), 'hex');
   select * into v_claim from public.owner_claims where code_hash = v_hash for update;
   if not found then raise exception 'INVALID_CODE'; end if;
   if v_claim.used_by is not null then raise exception 'INVALID_CODE'; end if;
