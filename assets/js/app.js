@@ -1055,11 +1055,20 @@ function wire() {
     if (id === 'cartSubmit') { submitCart(); return; }
     if (id === 'forgotLink') {
       e.preventDefault();
-      var em = prompt('اكتب بريدك الإلكتروني وهنبعتلك لينك تغيير كلمة السر:');
-      if (!em) return;
-      sb.auth.resetPasswordForEmail(em.trim(), { redirectTo: location.origin + location.pathname }).then(function (r) {
-        toast(r.error ? 'مش قادرين نبعت رسالة دلوقتي. كلّم خدمة العملاء على واتساب.' : 'لو البريد مسجل، هتوصلك رسالة تغيير كلمة السر ✅', r.error ? 'err' : 'ok');
+      openModal('<div class="modal-head"><h3>تغيير كلمة السر</h3><button class="x-btn" data-close="1">✕</button></div>' +
+        '<div class="field"><label>بريدك الإلكتروني</label><input class="input" id="fpEmail" type="email" placeholder="name@example.com"></div>' +
+        '<button class="btn btn-gold btn-block" id="fpSend">ابعت لينك التغيير</button>' +
+        '<div class="hint center" style="margin-top:8px">لو الرسالة مجاتش، كلّم خدمة العملاء على واتساب.</div>');
+      var b = document.getElementById('fpSend');
+      if (b) b.addEventListener('click', function () {
+        var em2 = (document.getElementById('fpEmail').value || '').trim();
+        if (!em2) { toast('اكتب البريد', 'err'); return; }
+        sb.auth.resetPasswordForEmail(em2, { redirectTo: location.origin + location.pathname }).then(function (r) {
+          closeModal();
+          toast(r.error ? 'مش قادرين نبعت رسالة دلوقتي. كلّم خدمة العملاء على واتساب.' : 'لو البريد مسجل، هتوصلك رسالة تغيير كلمة السر ✅', r.error ? 'err' : 'ok');
+        });
       });
+      return;
     }
   });
 
