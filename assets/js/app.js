@@ -319,6 +319,17 @@ async function doRegister(form) {
   var btn = form.querySelector('button[type=submit]');
   btn.disabled = true; btn.textContent = 'جاري الانشاء…';
   var ref = form.ref ? form.ref.value.trim() : '';
+  var dev = '';
+  try {
+    dev = localStorage.getItem('rashq_dev') || '';
+    if (!dev) { dev = 'd' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('rashq_dev', dev); }
+  } catch (e) {}
+  var guard = await sb.rpc('signup_guard', { p_email: email, p_device: dev });
+  if (guard.error && String(guard.error.message || '').indexOf('RATE_LIMITED') !== -1) {
+    btn.disabled = false; btn.textContent = 'انشاء الحساب';
+    authError('محاولات تسجيل كتير في وقت قصير. استنى شوية وجرّب تاني.');
+    return;
+  }
   var r = await sb.auth.signUp({ email: email, password: pass, options: { data: { full_name: name, phone: phone, ref: ref || null } } });
   btn.disabled = false; btn.textContent = 'انشاء الحساب';
   if (r.error) { authError(errText(r.error)); return; }
@@ -435,12 +446,15 @@ async function submitOrder(serviceId) {
   var note = $('#ordNote').value.trim();
   var box = $('#ordErr');
   box.innerHTML = '';
+  if (!S.profile || !S.profile.email_verified) {
+    box.innerHTML = '<div class="error-box">' + ERR.EMAIL_NOT_VERIFIED + '</div>'; return;
+  }
   if (!q || q < s.min_qty || q > s.max_qty) { box.innerHTML = '<div class="error-box">' + ERR.INVALID_QUANTITY + '</div>'; return; }
   if (link.length < 4) { box.innerHTML = '<div class="error-box">' + ERR.INVALID_LINK + '</div>'; return; }
   var btn = $('#ordSubmit');
   btn.disabled = true; btn.textContent = 'جاري التأكيد…';
   var coupon = ($('#ordCoupon') && $('#ordCoupon').value.trim()) || null;
-  var r = await sb.rpc('place_order', { p_service_id: serviceId, p_link: link, p_quantity: q, p_note: note || null, p_coupon: coupon });
+  var r = await sb.rpc('place_cart_order', { p_items: [{ service_id: serviceId, quantity: q, link: link }], p_coupon: coupon, p_note: note || null });
   btn.disabled = false; btn.textContent = 'تأكيد الطلب';
   if (r.error) { box.innerHTML = '<div class="error-box">' + esc(errText(r.error)) + '</div>'; return; }
   closeModal();
