@@ -344,3 +344,18 @@ details.faq > div{padding:0 17px 16px}
 }
 /* أي زر أساسي في آخر الصفحة يفضل ظاهر فوق أي عنصر عائم */
 .auth-card .btn-block,.modal .btn-block{margin-bottom:6px}
+
+/* ---------- v6: سلة / تأكيد حساب / تتبع ---------- */
+.cart-btn{position:relative;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#fff;
+  display:grid;place-items:center;font-size:17px;line-height:1}
+.badge-count{position:absolute;top:-6px;left:-6px;min-width:18px;height:18px;border-radius:9px;background:var(--gold);
+  color:#fff;font-size:11px;display:grid;place-items:center;padding:0 4px;font-weight:800}
+.verify-banner{border:1px solid var(--gold-3);background:linear-gradient(160deg,#fffdf5,#fff6e2);
+  border-radius:var(--r-sm);padding:12px 14px;box-shadow:var(--shadow-s)}
+.verify-banner b{display:block;font-size:15px}
+.verify-banner .vcode{font-size:26px;font-weight:900;letter-spacing:8px;color:var(--gold-dark);margin:8px 0 10px;
+  font-family:ui-monospace,Menlo,monospace;direction:ltr;text-align:center}
+@media (max-width:420px){
+  .verify-banner .vcode{font-size:22px;letter-spacing:6px}
+  .cart-btn{width:36px;height:36px}
+}
