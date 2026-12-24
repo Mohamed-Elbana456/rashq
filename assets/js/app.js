@@ -1217,7 +1217,8 @@ async function boot() {
   });
   window.addEventListener('hashchange', router);
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    var swReg = function () { navigator.serviceWorker.register('sw.js').catch(function () {}); };
+    if (document.readyState === 'complete') swReg(); else window.addEventListener('load', swReg);
   }
   window.addEventListener('beforeinstallprompt', function (ev) { ev.preventDefault(); window.__installEvt = ev; });
 }
