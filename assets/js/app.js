@@ -92,15 +92,46 @@ function errText(err) {
   return m || 'حصل خطأ غير متوقع.';
 }
 function go(hash) { location.hash = hash; }
-function waLink(number, text) {
+function waDigits(number) {
   var n = String(number || '').replace(/[^0-9]/g, '');
-  if (n.indexOf('0') === 0) n = '20' + n.slice(1);
+  if (!n) return '';
+  if (n.indexOf('00') === 0) n = n.slice(2);
+  if (n.charAt(0) === '0') n = '20' + n.slice(1);
+  else if (n.length === 10 && n.charAt(0) === '1') n = '20' + n;
+  return n;
+}
+function waLink(number, text) {
+  var n = waDigits(number);
+  if (!n) return '';
   return 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
 }
-function gamesWa() { return (S.settings && S.settings.whatsapp_games) || '201142776117'; }
+function waBtn(cls, number, text, label) {
+  var href = waLink(number, text);
+  if (!href) return '';
+  return '<a class="' + cls + '" href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(label) + '</a>';
+}
+function gamesWa() { return (S.settings && S.settings.whatsapp_games) || ''; }
 function supportWa() {
   var s = (S.settings && S.settings.whatsapp_support) || '';
   return s ? s : gamesWa();
+}
+function extraNumbers() {
+  var x = S.settings && S.settings.extra_numbers;
+  return Array.isArray(x) ? x : [];
+}
+function numbersCard() {
+  var st = S.settings || {};
+  var rows = [];
+  if (st.vodafone_number) rows.push('<div class="kv"><span>فودافون كاش</span><span><b>' + esc(st.vodafone_number) + '</b> <button class="copy-btn" data-copy="' + esc(st.vodafone_number) + '">نسخ</button></span></div>');
+  if (st.instapay_number) rows.push('<div class="kv"><span>انستاباي</span><span><b>' + esc(st.instapay_number) + '</b> <button class="copy-btn" data-copy="' + esc(st.instapay_number) + '">نسخ</button></span></div>');
+  extraNumbers().forEach(function (x) {
+    rows.push('<div class="kv"><span>' + esc(x.label || 'رقم إضافي') + '</span><span><b>' + esc(x.number || '') + '</b> ' +
+      '<button class="copy-btn" data-copy="' + esc(x.number || '') + '">نسخ</button> ' +
+      (waLink(x.number) ? '<a class="copy-btn" href="' + esc(waLink(x.number, 'مرحبًا، محتاج مساعدة في ' + ((S.settings && S.settings.site_name) || 'رشق'))) + '" target="_blank" rel="noopener">واتساب</a>' : '') +
+      '</span></div>');
+  });
+  if (!rows.length) return '';
+  return '<div class="card" style="margin-top:12px"><b>أرقامنا</b>' + rows.join('') + '</div>';
 }
 
 /* ---------- تحميل البيانات ---------- */
@@ -178,8 +209,8 @@ function renderHeader() {
   $('#drawerItems').innerHTML = items.map(function (it) {
     return '<button class="drawer-item" data-nav="' + esc(it.a) + '"><span class="di">' + it.i + '</span><span>' + esc(it.t) + '</span></button>';
   }).join('');
-  $('#drawerFoot').innerHTML = 'خدمة العملاء: <a href="' + esc(waLink(supportWa())) + '" target="_blank" rel="noopener">واتساب</a>' +
-    '<br>قناة واتساب: <a href="' + esc((S.settings && S.settings.whatsapp_channel) || '#') + '" target="_blank" rel="noopener">تابع قناتنا</a>';
+  $('#drawerFoot').innerHTML = (waLink(supportWa()) ? 'خدمة العملاء: <a href="' + esc(waLink(supportWa())) + '" target="_blank" rel="noopener">واتساب</a>' : '') +
+    ((S.settings && S.settings.whatsapp_channel) ? '<br>قناة واتساب: <a href="' + esc(S.settings.whatsapp_channel) + '" target="_blank" rel="noopener">تابع قناتنا</a>' : '');
   updateFab();
 }
 function updateFab() {
@@ -187,7 +218,7 @@ function updateFab() {
   if (!fab) return;
   var seg = (location.hash.replace(/^#/, '').split('?')[0] || '/').split('/').filter(Boolean);
   var blocked = ['login', 'register', 'support', 'deposit'];
-  var hide = !S.user || blocked.indexOf(seg[0] || '') !== -1;
+  var hide = !S.user || blocked.indexOf(seg[0] || '') !== -1 || !waLink(supportWa());
   fab.classList.toggle('hidden', hide);
   if (!hide) fab.href = waLink(supportWa(), 'مرحبًا، محتاج مساعدة في موقع ' + ((S.settings && S.settings.site_name) || 'رشق'));
 }
@@ -246,15 +277,17 @@ function viewHome() {
     }).join('') + '</div></section>' : '') +
   '<section class="section"><h2 class="section-title">شحن ألعاب</h2>' +
     '<div class="card row-between"><div><b>محتاج تشحن لعبة؟</b><div class="small muted">اضغط وهتفتح محادثة واتساب على طول مع خدمة العملاء.</div></div>' +
-    '<a class="btn btn-gold btn-sm" href="' + esc(waLink(gamesWa(), 'مرحبًا، عايز أشحن لعبة')) + '" target="_blank" rel="noopener">شحن</a></div></section>' +
+    (waBtn('btn btn-gold btn-sm', gamesWa(), 'مرحبًا، عايز أشحن لعبة', 'شحن') || '<span class="small muted">الشحن بالتواصل مع خدمة العملاء</span>') + '</div></section>' +
   '<section class="section"><h2 class="section-title">الإيداع</h2>' +
-    '<div class="card"><div class="kv"><span>فودافون كاش</span><b>' + esc(st.vodafone_number || '') + '</b></div>' +
-    '<div class="kv"><span>انستاباي</span><b>' + esc(st.instapay_number || '') + '</b></div>' +
+    '<div class="card">' +
+    (st.vodafone_number ? '<div class="kv"><span>فودافون كاش</span><b>' + esc(st.vodafone_number) + '</b></div>' : '') +
+    (st.instapay_number ? '<div class="kv"><span>انستاباي</span><b>' + esc(st.instapay_number) + '</b></div>' : '') +
+    extraNumbers().map(function (x) { return '<div class="kv"><span>' + esc(x.label || 'رقم إضافي') + '</span><b>' + esc(x.number || '') + '</b></div>'; }).join('') +
     '<div class="small muted" style="margin-top:8px">' + esc(st.deposit_note || 'حوّل المبلغ وبعدها ابعت طلب إيداع من حسابك، والمالك يوافق ويضيف الرصيد.') + '</div>' +
     '<div style="margin-top:12px"><a class="btn btn-outline btn-block" href="#/deposit">اعمل طلب إيداع</a></div></div></section>' +
   '<div class="footer"><a href="#/how">كيف يعمل · الأسئلة الشائعة</a><br>' + esc(st.site_name || 'رشق') + ' — كل الحقوق محفوظة<br>' +
-    '<a href="' + esc(st.whatsapp_channel || '#') + '" target="_blank" rel="noopener">تابع قناتنا عبر الواتساب</a> · ' +
-    '<a href="' + esc(waLink(supportWa())) + '" target="_blank" rel="noopener">خدمة العملاء</a></div>';
+    (st.whatsapp_channel ? '<a href="' + esc(st.whatsapp_channel) + '" target="_blank" rel="noopener">تابع قناتنا عبر الواتساب</a>' : '') +
+    (waLink(supportWa()) ? (st.whatsapp_channel ? ' · ' : '') + '<a href="' + esc(waLink(supportWa())) + '" target="_blank" rel="noopener">خدمة العملاء</a>' : '') + '</div>';
 }
 
 /* ---------- تسجيل الدخول / حساب جديد ---------- */
@@ -481,8 +514,9 @@ function viewDeposit() {
   return '<div class="auth-wrap"><div class="auth-card">' +
     '<h2>طلب إيداع</h2><p class="sub">حوّل المبلغ على الرقم، وبعدها ابعت الطلب هنا. المالك يوافق والرصيد يزيد في حسابك.</p>' +
     '<div class="card" style="background:var(--soft);margin-bottom:14px">' +
-      '<div class="kv"><span>فودافون كاش</span><span><b>' + esc(st.vodafone_number || '') + '</b> <button class="copy-btn" data-copy="' + esc(st.vodafone_number || '') + '">نسخ</button></span></div>' +
-      '<div class="kv"><span>انستاباي</span><span><b>' + esc(st.instapay_number || '') + '</b> <button class="copy-btn" data-copy="' + esc(st.instapay_number || '') + '">نسخ</button></span></div>' +
+      (st.vodafone_number ? '<div class="kv"><span>فودافون كاش</span><span><b>' + esc(st.vodafone_number) + '</b> <button class="copy-btn" data-copy="' + esc(st.vodafone_number) + '">نسخ</button></span></div>' : '') +
+      (st.instapay_number ? '<div class="kv"><span>انستاباي</span><span><b>' + esc(st.instapay_number) + '</b> <button class="copy-btn" data-copy="' + esc(st.instapay_number) + '">نسخ</button></span></div>' : '') +
+      extraNumbers().map(function (x) { return '<div class="kv"><span>' + esc(x.label || 'رقم إضافي') + '</span><span><b>' + esc(x.number || '') + '</b> <button class="copy-btn" data-copy="' + esc(x.number || '') + '">نسخ</button>' + (waLink(x.number) ? ' <a class="copy-btn" href="' + esc(waLink(x.number, 'مرحبًا، بخصوص إيداع في ' + ((S.settings && S.settings.site_name) || 'رشق'))) + '" target="_blank" rel="noopener">واتساب</a>' : '') + '</span></div>'; }).join('') +
     '</div>' +
     '<div id="depErr"></div>' +
     '<form id="depForm">' +
@@ -617,12 +651,12 @@ function viewGames() {
   return '<section class="games-hero" style="margin-top:16px">' +
       '<h1>🎮 شحن ألعاب</h1>' +
       '<p>اختار اللعبة، شوف الباقات وأسعارها، واطلب من رصيدك على طول.</p>' +
-      '<a class="btn btn-gold" href="' + esc(waLink(gamesWa(), 'مرحبًا، عايز أشحن لعبة: ')) + '" target="_blank" rel="noopener">محتاج مساعدة؟ واتساب</a>' +
+      (waBtn('btn btn-gold', gamesWa(), 'مرحبًا، عايز أشحن لعبة: ', 'محتاج مساعدة؟ واتساب') || '') +
     '</section>' +
     '<div class="games-list">' + (tiles || '<div class="empty">مفيش ألعاب متاحة حاليًا.</div>') + '</div>' +
     '<div class="card" style="margin-top:14px"><b>مش لاقي لعبتك؟</b>' +
-      '<div class="small muted">كلّمنا على واتساب ' + esc(st.whatsapp_games || '') + ' وقولنا اللعبة والكمية.</div>' +
-      '<div style="margin-top:10px"><a class="btn btn-outline btn-block" href="' + esc(waLink(gamesWa(), 'مرحبًا، عايز أشحن لعبة')) + '" target="_blank" rel="noopener">فتح واتساب</a></div></div>';
+      '<div class="small muted">' + (gamesWa() ? 'كلّمنا على واتساب ' + esc(gamesWa()) + ' وقولنا اللعبة والكمية.' : 'كلّم خدمة العملاء وقولنا اللعبة والكمية.') + '</div>' +
+      '<div style="margin-top:10px">' + (waBtn('btn btn-outline btn-block', gamesWa(), 'مرحبًا، عايز أشحن لعبة', 'فتح واتساب') || '') + '</div></div>';
 }
 
 function viewGame(slug) {
@@ -635,8 +669,8 @@ function viewGame(slug) {
   if (!prods.length) {
     return head + '<div class="card" style="margin-top:12px;text-align:center">' +
       '<b>الباقات لسه متحددةش</b>' +
-      '<div class="small muted" style="margin:8px 0 12px">كلّم خدمة العملاء على واتساب ' + esc((S.settings && S.settings.whatsapp_games) || '') + ' وهنشحنهالك فورًا.</div>' +
-      '<a class="btn btn-green btn-block" target="_blank" rel="noopener" href="' + esc(waLink(gamesWa(), 'مرحبًا، عايز أشحن ' + g.name_ar)) + '">اطلب على واتساب</a></div>';
+      '<div class="small muted" style="margin:8px 0 12px">' + (gamesWa() ? 'كلّم خدمة العملاء على واتساب ' + esc(gamesWa()) + ' وهنشحنهالك فورًا.' : 'كلّم خدمة العملاء وهنشحنهالك فورًا.') + '</div>' +
+      (waBtn('btn btn-green btn-block', gamesWa(), 'مرحبًا، عايز أشحن ' + g.name_ar, 'اطلب على واتساب') || '') + '</div>';
   }
   var rows = prods.map(function (p) {
     return '<div class="service"><div><div class="s-name">' + esc(p.name) + '</div>' +
@@ -700,7 +734,7 @@ function viewSupport() {
   ];
   return '<div style="margin-top:16px">' +
     '<div class="row-between" style="margin-bottom:10px"><h2 class="section-title" style="margin:0">شات AI</h2>' +
-      '<a class="btn btn-green btn-sm" href="' + esc(waLink(supportWa(), 'مرحبًا، محتاج مساعدة')) + '" target="_blank" rel="noopener">كلّم خدمة العملاء</a></div>' +
+      (waBtn('btn btn-green btn-sm', supportWa(), 'مرحبًا، محتاج مساعدة', 'كلّم خدمة العملاء') || '') + '</div>' +
     '<div class="chat-box"><div class="chat-scroll" id="chatScroll">' +
       msgs.map(function (m) { return '<div class="msg ' + (m.role === 'user' ? 'me' : 'bot') + '">' + esc(m.content) + '</div>'; }).join('') +
     '</div>' +
@@ -743,7 +777,9 @@ async function supportAnswer(text) {
   }
 
   if (has('كلّم خدمة', 'خدمة العملاء', 'واتساب', 'حد يكلمني')) {
-    return 'تمام — اضغط زر «كلّم خدمة العملاء» فوق وهتفتح محادثة واتساب على ' + supportWa() + ' على طول.';
+    return supportWa()
+      ? 'تمام — اضغط زر «كلّم خدمة العملاء» فوق وهتفتح محادثة واتساب على ' + supportWa() + ' على طول.'
+      : 'تمام — اضغط زر «كلّم خدمة العملاء» فوق وهنكمّل معاك.';
   }
   if (has('رصيد', 'فلوسي', 'حسابي')) {
     await loadProfile();
@@ -848,8 +884,8 @@ function viewHow() {
     }).join('') : '<div class="empty">مفيش أسئلة مضافة.</div>') + '</div></section>' +
     '<div class="card" style="margin-top:16px"><b>لسه عندك سؤال؟</b>' +
       '<div class="small muted">كلّم خدمة العملاء على واتساب أو اسأل الشات.</div>' +
-      '<div class="row" style="margin-top:10px"><a class="btn btn-gold btn-sm" href="' + esc(waLink(supportWa(), 'مرحبًا، عندي سؤال')) + '" target="_blank" rel="noopener">واتساب</a>' +
-      '<a class="btn btn-ghost btn-sm" href="#/support">شات AI</a></div></div>';
+      '<div class="row" style="margin-top:10px">' + (waBtn('btn btn-gold btn-sm', supportWa(), 'مرحبًا، عندي سؤال', 'واتساب') || '') +
+      '<a class="btn btn-ghost btn-sm" href="#/support">شات AI</a></div></div>' + numbersCard();
 }
 
 /* ===========================================================
@@ -1035,7 +1071,7 @@ function verifyBanner() {
     '<b>حسابك مش متأكد بعد</b>' +
     '<div class="small" style="margin-top:4px">قبل ما تطلب أو تودع، ابعث كود التأكيد دا على واتساب خدمة العملاء وهنأكد حسابك.</div>' +
     '<div class="vcode">' + esc(code) + '</div>' +
-    '<a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="' + esc(waLink(supportWa(), msg)) + '">ابعت الكود على واتساب</a>' +
+    (waBtn('btn btn-green btn-sm', supportWa(), msg, 'ابعت الكود على واتساب') || '<div class="small muted">كلّم خدمة العملاء لتأكيد حسابك.</div>') +
   '</div>';
 }
 function viewVerify() {
