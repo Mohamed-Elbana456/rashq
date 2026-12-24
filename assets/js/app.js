@@ -260,7 +260,6 @@ function viewHome() {
       '<div><b>' + esc(st.min_deposit ? money(st.min_deposit) : money(50)) + '</b> أقل إيداع</div>' +
     '</div>' +
   '</section>' +
-  verifyBanner() +
   (st.notice ? '<div class="notice-bar">' + esc(st.notice) + '</div>' : '') +
   '<section class="section"><h2 class="section-title">اختار المنصة</h2>' +
     '<div class="platforms">' + (cards || '<div class="empty">مفيش خدمات متاحة حاليًا.</div>') + '</div></section>' +
@@ -485,9 +484,6 @@ async function submitOrder(serviceId) {
   var note = $('#ordNote').value.trim();
   var box = $('#ordErr');
   box.innerHTML = '';
-  if (!S.profile || !S.profile.email_verified) {
-    box.innerHTML = '<div class="error-box">' + ERR.EMAIL_NOT_VERIFIED + '</div>'; return;
-  }
   if (!q || q < s.min_qty || q > s.max_qty) { box.innerHTML = '<div class="error-box">' + ERR.INVALID_QUANTITY + '</div>'; return; }
   if (link.length < 4) { box.innerHTML = '<div class="error-box">' + ERR.INVALID_LINK + '</div>'; return; }
   var btn = $('#ordSubmit');
@@ -570,7 +566,6 @@ async function viewAccount(tab) {
       '<a class="btn btn-gold btn-sm" href="#/deposit">+ إيداع</a></div>' +
     '<div class="small muted" style="margin-top:6px">' + esc(p.full_name || '') + ' · ' + esc(p.email || (S.user && S.user.email) || '') + '</div>' +
     (p.is_blocked ? '<div class="error-box" style="margin-top:10px">حسابك موقوف. كلّم خدمة العملاء.</div>' : '') +
-    verifyBanner() +
   '</div>';
   var tabs = '<div class="tabs" style="margin-top:14px">' +
     ['orders:طلباتي', 'deposits:إيداعاتي', 'referral:الإحالات', 'profile:بياناتي'].map(function (t) {
@@ -623,8 +618,7 @@ async function viewAccount(tab) {
       '<div class="field"><label>رقم الموبايل</label><input class="input" name="phone" inputmode="tel" value="' + esc(p.phone || '') + '"></div>' +
       '<div class="field"><label>البريد الإلكتروني</label><input class="input" value="' + esc(p.email || '') + '" disabled></div>' +
       '<button class="btn btn-gold btn-block" type="submit">حفظ البيانات</button></form></div>' +
-      '<div class="card"><div class="kv"><span>تاريخ الانشاء</span><b>' + esc(dt(p.created_at)) + '</b></div>' +
-      '<div class="kv"><span>تأكيد الحساب</span><b>' + (p.email_verified ? '<span class="pill green">مؤكد</span>' : '<span class="pill amber">مش مؤكد</span>') + '</b></div></div>';
+      '<div class="card"><div class="kv"><span>تاريخ الانشاء</span><b>' + esc(dt(p.created_at)) + '</b></div></div>';
   }
   return head + tabs + '<div style="margin-top:12px" id="accBody">' + body + '</div>';
 }
@@ -707,10 +701,6 @@ async function submitGameOrder(productId) {
   var note = ($('#gNote') && $('#gNote').value || '').trim();
   var box = $('#gErr');
   if (box) box.innerHTML = '';
-  if (!S.profile || !S.profile.email_verified) {
-    if (box) box.innerHTML = '<div class="error-box">' + ERR.EMAIL_NOT_VERIFIED + '</div>';
-    return;
-  }
   if (player.length < 3) { if (box) box.innerHTML = '<div class="error-box">اكتب آي دي اللاعب صح.</div>'; return; }
   var btn = $('#gSubmit');
   if (btn) { btn.disabled = true; btn.textContent = 'جاري التأكيد…'; }
@@ -1008,10 +998,6 @@ async function applyCartCoupon() {
 async function submitCart() {
   var items = cartLoad();
   if (!items.length) { toast('السلة فاضية', 'err'); return; }
-  if (!S.profile || !S.profile.email_verified) {
-    toast('لازم تأكد حسابك الأول — كود التأكيد في «حسابي»', 'err');
-    go('#/account'); return;
-  }
   var btn = $('#cartSubmit');
   if (btn) { btn.disabled = true; btn.textContent = 'جاري التأكيد…'; }
   var payload = items.map(function (it) { return { service_id: it.service_id, quantity: it.quantity, link: it.link }; });
@@ -1059,32 +1045,6 @@ async function doTrack(form) {
     '<div class="kv"><span>آخر تحديث</span><b>' + esc(dt(d.updated_at)) + '</b></div></div>';
 }
 
-/* ===========================================================
-   تأكيد الحساب
-   =========================================================== */
-function verifyBanner() {
-  if (!S.profile || S.profile.email_verified) return '';
-  var code = S.profile.verify_code || '';
-  var mail = (S.user && S.user.email) || '';
-  var msg = 'تأكيد حساب: ' + code + ' — ' + mail;
-  return '<div class="verify-banner" style="margin-top:10px">' +
-    '<b>حسابك مش متأكد بعد</b>' +
-    '<div class="small" style="margin-top:4px">قبل ما تطلب أو تودع، ابعث كود التأكيد دا على واتساب خدمة العملاء وهنأكد حسابك.</div>' +
-    '<div class="vcode">' + esc(code) + '</div>' +
-    (waBtn('btn btn-green btn-sm', supportWa(), msg, 'ابعت الكود على واتساب') || '<div class="small muted">كلّم خدمة العملاء لتأكيد حسابك.</div>') +
-  '</div>';
-}
-function viewVerify() {
-  if (!S.user) return '<div class="empty">سجّل دخول الأول.</div>';
-  if (S.profile && S.profile.email_verified) {
-    return '<div class="card" style="margin-top:16px"><b>حسابك مؤكد ✅</b><div class="small muted">تقدر تطلب وتودع عادي.</div></div>';
-  }
-  return '<div style="margin-top:16px"><h2 class="section-title">تأكيد الحساب</h2>' + verifyBanner() +
-    '<div class="card" style="margin-top:12px"><b>إزاي بيتأكد؟</b>' +
-    '<div class="small muted" style="margin-top:6px">1) ابعت الكود اللي فوق على واتساب خدمة العملاء من نفس رقمك.<br>' +
-    '2) المالك يراجع الكود ويأكد حسابك.<br>3) بعدها تقدر تطلب وتعمل طلبات إيداع.</div></div></div>';
-}
-
 /* ---------- تثبيت التطبيق على الموبايل ---------- */
 function promptInstall() {
   if (window.__installEvt) { window.__installEvt.prompt(); return; }
@@ -1122,7 +1082,6 @@ async function router() {
     else if (seg[0] === 'notifications') html = await viewNotifications();
     else if (seg[0] === 'cart') html = viewCart();
     else if (seg[0] === 'track') html = viewTrack();
-    else if (seg[0] === 'verify') html = viewVerify();
     else if (seg[0] === 'how') html = viewHow();
     else html = '<div class="empty">الصفحة مش موجودة. <a href="#/">الرئيسية</a></div>';
   } catch (e) {
