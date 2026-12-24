@@ -359,3 +359,8 @@ details.faq > div{padding:0 17px 16px}
   .verify-banner .vcode{font-size:22px;letter-spacing:6px}
   .cart-btn{width:36px;height:36px}
 }
+
+/* ---------- v8: الألعاب ---------- */
+.game-tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;position:relative;text-decoration:none}
+.game-tile .game-go{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--gold);font-weight:900}
+.game-tile:active{transform:scale(.98)}
