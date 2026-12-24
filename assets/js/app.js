@@ -9,7 +9,7 @@ var sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
 });
 
-var S = { user: null, profile: null, settings: null, platforms: [], services: [], reviews: [], faq: [], unread: 0, ready: false, chat: [] };
+var S = { user: null, profile: null, settings: null, platforms: [], services: [], games: [], products: [], reviews: [], faq: [], unread: 0, ready: false, chat: [] };
 
 /* ---------- أدوات ---------- */
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -119,6 +119,12 @@ async function loadUnread() {
   if (!S.user) return;
   var r = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', S.user.id).eq('is_read', false);
   S.unread = r.count || 0;
+}
+async function loadGames() {
+  var g = await sb.from('games').select('*').eq('is_active', true).order('sort_order');
+  var pr = await sb.from('game_products').select('*').eq('is_active', true).order('sort_order');
+  S.games = g.data || [];
+  S.products = pr.data || [];
 }
 async function loadCatalog() {
   var p = await sb.from('platforms').select('*').eq('is_active', true).order('sort_order');
@@ -599,19 +605,89 @@ async function saveProfile(form) {
    شحن ألعاب
    =========================================================== */
 function viewGames() {
-  var games = ['PUBG Mobile', 'Free Fire', 'Call of Duty Mobile', 'FC Mobile', 'Fortnite', 'Minecraft',
-    'Roblox', 'Genshin Impact', 'Clash of Clans', 'Clash Royale', 'Brawl Stars', 'Valorant',
-    'PlayStation', 'Xbox', 'Google Play', 'iTunes', 'Steam', 'Nintendo'];
   var st = S.settings || {};
+  var list = S.games || [];
+  var tiles = list.map(function (g) {
+    var n = (S.products || []).filter(function (p) { return p.game_id === g.id; }).length;
+    return '<a class="game-tile" href="#/games/' + esc(g.slug) + '">' +
+      '<b>' + esc(g.name_ar) + '</b>' +
+      '<span class="small muted">' + (n > 0 ? n + ' باقة متاحة' : 'تواصل معنا للشحن') + '</span>' +
+      '<span class="game-go">←</span></a>';
+  }).join('');
   return '<section class="games-hero" style="margin-top:16px">' +
       '<h1>🎮 شحن ألعاب</h1>' +
-      '<p>كل الألعاب والبطاقات — الشحن بيتم بالتواصل المباشر مع خدمة العملاء على واتساب.</p>' +
-      '<a class="btn btn-gold" href="' + esc(waLink(gamesWa(), 'مرحبًا، عايز أشحن لعبة: ')) + '" target="_blank" rel="noopener">اضغط للشحن على واتساب</a>' +
+      '<p>اختار اللعبة، شوف الباقات وأسعارها، واطلب من رصيدك على طول.</p>' +
+      '<a class="btn btn-gold" href="' + esc(waLink(gamesWa(), 'مرحبًا، عايز أشحن لعبة: ')) + '" target="_blank" rel="noopener">محتاج مساعدة؟ واتساب</a>' +
     '</section>' +
-    '<div class="games-list">' + games.map(function (g) { return '<div class="game-tile">' + esc(g) + '</div>'; }).join('') + '</div>' +
+    '<div class="games-list">' + (tiles || '<div class="empty">مفيش ألعاب متاحة حاليًا.</div>') + '</div>' +
     '<div class="card" style="margin-top:14px"><b>مش لاقي لعبتك؟</b>' +
       '<div class="small muted">كلّمنا على واتساب ' + esc(st.whatsapp_games || '') + ' وقولنا اللعبة والكمية.</div>' +
       '<div style="margin-top:10px"><a class="btn btn-outline btn-block" href="' + esc(waLink(gamesWa(), 'مرحبًا، عايز أشحن لعبة')) + '" target="_blank" rel="noopener">فتح واتساب</a></div></div>';
+}
+
+function viewGame(slug) {
+  var g = (S.games || []).filter(function (x) { return x.slug === slug; })[0];
+  if (!g) return '<div class="empty">اللعبة دي مش موجودة. <a href="#/games">ارجع لقائمة الألعاب</a></div>';
+  var prods = (S.products || []).filter(function (p) { return p.game_id === g.id; });
+  var head = '<div class="row" style="margin-top:16px"><a class="btn btn-ghost btn-sm" href="#/games">→ كل الألعاب</a></div>' +
+    '<div class="card" style="margin-top:12px"><b style="font-size:19px">' + esc(g.name_ar) + '</b>' +
+    '<div class="small muted">' + (g.note ? esc(g.note) : 'اختار الباقة اللي تناسبك، والسعر بيتخصم من رصيدك.') + '</div></div>';
+  if (!prods.length) {
+    return head + '<div class="card" style="margin-top:12px;text-align:center">' +
+      '<b>الباقات لسه متحددةش</b>' +
+      '<div class="small muted" style="margin:8px 0 12px">كلّم خدمة العملاء على واتساب ' + esc((S.settings && S.settings.whatsapp_games) || '') + ' وهنشحنهالك فورًا.</div>' +
+      '<a class="btn btn-green btn-block" target="_blank" rel="noopener" href="' + esc(waLink(gamesWa(), 'مرحبًا، عايز أشحن ' + g.name_ar)) + '">اطلب على واتساب</a></div>';
+  }
+  var rows = prods.map(function (p) {
+    return '<div class="service"><div><div class="s-name">' + esc(p.name) + '</div>' +
+      (p.note ? '<div class="s-meta">' + esc(p.note) + '</div>' : '') + '</div>' +
+      '<div style="text-align:left"><div class="s-price">' + esc(money(p.price)) + '</div>' +
+      '<button class="btn btn-gold btn-sm" data-gamebuy="' + esc(p.id) + '">اطلب</button></div></div>';
+  }).join('');
+  return head + '<div class="stack" style="margin-top:12px">' + rows + '</div>' +
+    '<div class="hint" style="margin-top:10px">هتحتاج تكتب آي دي اللاعب أو الحساب اللي هيتم الشحن عليه.</div>';
+}
+
+function openGameOrder(productId) {
+  var p = (S.products || []).filter(function (x) { return x.id === productId; })[0];
+  if (!p) return;
+  var g = (S.games || []).filter(function (x) { return x.id === p.game_id; })[0] || {};
+  if (!S.user) { toast('سجّل دخول الأول عشان تطلب'); go('#/login'); return; }
+  openModal(
+    '<div class="modal-head"><h3>شحن ' + esc(g.name_ar || '') + ' — ' + esc(p.name) + '</h3><button class="x-btn" data-close="1">✕</button></div>' +
+    '<div id="gErr"></div>' +
+    '<div class="field"><label>آي دي اللاعب / الحساب</label><input class="input" id="gPlayer" placeholder="مثال: 1234567890 أو @account"></div>' +
+    '<div class="field"><label>ملاحظة (اختياري)</label><input class="input" id="gNote" placeholder="أي تفاصيل تحب تقولها"></div>' +
+    '<div class="card" style="background:var(--soft);margin-bottom:12px"><div class="row-between"><span>الإجمالي</span>' +
+      '<b style="font-size:20px;color:var(--gold-dark)">' + esc(money(p.price)) + '</b></div>' +
+      '<div class="row-between small muted" style="margin-top:4px"><span>رصيدك</span><span>' + esc(money(S.profile ? S.profile.balance : 0)) + '</span></div></div>' +
+    '<button class="btn btn-gold btn-block" id="gSubmit" data-product="' + esc(p.id) + '">تأكيد الطلب</button>' +
+    '<div class="hint center" style="margin-top:8px">السعر بيتخصم من رصيدك فورًا، وهتاخد كود تتبع للطلب.</div>'
+  );
+  var b = $('#gSubmit');
+  if (b) b.addEventListener('click', function () { submitGameOrder(p.id); });
+}
+
+async function submitGameOrder(productId) {
+  var player = ($('#gPlayer') && $('#gPlayer').value || '').trim();
+  var note = ($('#gNote') && $('#gNote').value || '').trim();
+  var box = $('#gErr');
+  if (box) box.innerHTML = '';
+  if (!S.profile || !S.profile.email_verified) {
+    if (box) box.innerHTML = '<div class="error-box">' + ERR.EMAIL_NOT_VERIFIED + '</div>';
+    return;
+  }
+  if (player.length < 3) { if (box) box.innerHTML = '<div class="error-box">اكتب آي دي اللاعب صح.</div>'; return; }
+  var btn = $('#gSubmit');
+  if (btn) { btn.disabled = true; btn.textContent = 'جاري التأكيد…'; }
+  var r = await sb.rpc('place_game_order', { p_product_id: productId, p_player_id: player, p_note: note || null });
+  if (btn) { btn.disabled = false; btn.textContent = 'تأكيد الطلب'; }
+  if (r.error) { if (box) box.innerHTML = '<div class="error-box">' + esc(errText(r.error)) + '</div>'; return; }
+  closeModal();
+  await loadProfile();
+  renderHeader();
+  toast('تم استلام طلب الشحن ✅ — كود التتبع ' + (r.data && r.data.code ? r.data.code : ''), 'ok');
+  go('#/account?tab=orders');
 }
 
 /* ===========================================================
@@ -1005,6 +1081,7 @@ async function router() {
     else if (seg[0] === 'deposit') html = viewDeposit();
     else if (seg[0] === 'account') html = await viewAccount(qs.get('tab'));
     else if (seg[0] === 'support') html = viewSupport();
+    else if (seg[0] === 'games' && seg[1]) html = viewGame(seg[1]);
     else if (seg[0] === 'games') html = viewGames();
     else if (seg[0] === 'notifications') html = await viewNotifications();
     else if (seg[0] === 'cart') html = viewCart();
@@ -1028,7 +1105,7 @@ function copyText(v) {
 
 function wire() {
   document.addEventListener('click', function (e) {
-    var t = e.target && e.target.closest ? e.target.closest('[data-nav],[data-order],[data-close],[data-copy],[data-acctab],[data-chip],[data-addcart],[data-cartdel],[data-cartqty],[data-install]') : null;
+    var t = e.target && e.target.closest ? e.target.closest('[data-nav],[data-order],[data-close],[data-copy],[data-acctab],[data-chip],[data-addcart],[data-cartdel],[data-cartqty],[data-install],[data-gamebuy]') : null;
     if (t) {
       if (t.hasAttribute('data-nav')) {
         var nav = t.getAttribute('data-nav');
@@ -1045,6 +1122,7 @@ function wire() {
       if (t.hasAttribute('data-cartdel')) { cartRemove(t.getAttribute('data-cartdel')); return; }
       if (t.hasAttribute('data-cartqty')) { cartStep(t.getAttribute('data-cartqty'), parseInt(t.getAttribute('data-delta'), 10)); return; }
       if (t.hasAttribute('data-install')) { promptInstall(); return; }
+      if (t.hasAttribute('data-gamebuy')) { openGameOrder(t.getAttribute('data-gamebuy')); return; }
     }
     var id = e.target && e.target.id;
     if (id === 'menuBtn') { openDrawer(); return; }
@@ -1091,7 +1169,7 @@ async function boot() {
   wire();
   var sess = await sb.auth.getSession();
   S.user = sess && sess.data && sess.data.session ? sess.data.session.user : null;
-  await Promise.all([loadSettings(), loadCatalog(), loadExtras()]);
+  await Promise.all([loadSettings(), loadCatalog(), loadExtras(), loadGames()]);
   await loadProfile();
   await loadUnread();
   renderHeader();
