@@ -970,7 +970,7 @@ function viewVerify() {
   return '<div style="margin-top:16px"><h2 class="section-title">تأكيد الحساب</h2>' + verifyBanner() +
     '<div class="card" style="margin-top:12px"><b>إزاي بيتأكد؟</b>' +
     '<div class="small muted" style="margin-top:6px">1) ابعت الكود اللي فوق على واتساب خدمة العملاء من نفس رقمك.<br>' +
-    '2) المالك يراجع ويأكد الحساب من لوحة التحكم.<br>3) بعدها تقدر تطلب وتعمل طلبات إيداع.</div></div></div>';
+    '2) المالك يراجع الكود ويأكد حسابك.<br>3) بعدها تقدر تطلب وتعمل طلبات إيداع.</div></div></div>';
 }
 
 /* ---------- تثبيت التطبيق على الموبايل ---------- */
