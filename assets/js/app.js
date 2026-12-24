@@ -70,7 +70,13 @@ var ERR = {
   OWNER_NOT_FOUND: 'البريد دا مش في قائمة المالكين.',
   INVALID_EMAIL: 'اكتب بريد إلكتروني صحيح.',
   NO_ACCOUNT: 'مفيش حساب بالبريد دا. لازم صاحبه يعمل حساب الأول، وبعدها تضيفه مالك.',
-  INVALID_CODE: 'الكود غير صحيح أو مستخدم قبل كده.'
+  INVALID_CODE: 'الكود غير صحيح أو مستخدم قبل كده.',
+  EMAIL_NOT_VERIFIED: 'لازم تأكد حسابك الأول. من «حسابي» هتلاقي كود التأكيد، ابعته على واتساب خدمة العملاء.',
+  RATE_LIMITED: 'حاولت كتير في وقت قصير. استنى شوية وجرّب تاني.',
+  CART_EMPTY: 'السلة فاضية. اختار خدمة الأول.',
+  CART_TOO_BIG: 'أقصى عدد خدمات في الطلب الواحد 10.',
+  COUPON_MIN_ORDER: 'الكود دا بيشتغل على طلبات أكبر من الحد الأدنى.',
+  PROTECTED_ACCOUNT: 'الحساب دا محمي ومينفعش يتعدل.'
 };
 function errText(err) {
   if (!err) return 'حصل خطأ غير متوقع.';
@@ -86,7 +92,6 @@ function errText(err) {
   return m || 'حصل خطأ غير متوقع.';
 }
 function go(hash) { location.hash = hash; }
-function isOwner() { return !!(S.profile && S.profile.role === 'owner'); }
 function waLink(number, text) {
   var n = String(number || '').replace(/[^0-9]/g, '');
   if (n.indexOf('0') === 0) n = '20' + n.slice(1);
@@ -137,7 +142,8 @@ function renderHeader() {
   if (S.user && S.profile) {
     var bell = '<a class="bell-btn" href="#/notifications" aria-label="الإشعارات">🔔' +
       (S.unread > 0 ? '<span class="bell-badge">' + (S.unread > 9 ? '9+' : S.unread) + '</span>' : '') + '</a>';
-    right.innerHTML = '<a class="balance-chip" href="#/account">رصيدك <b>' + esc(money(S.profile.balance)) + '</b></a>' + bell;
+    var cartBtn = '<a class="cart-btn" href="#/cart" aria-label="السلة">🛒<span class="badge-count hidden" id="cartBadge"></span></a>';
+    right.innerHTML = cartBtn + '<a class="balance-chip" href="#/account">رصيدك <b>' + esc(money(S.profile.balance)) + '</b></a>' + bell;
   } else if (S.user) {
     right.innerHTML = '<a class="chip-link" href="#/account">حسابي</a>';
   } else {
@@ -148,14 +154,15 @@ function renderHeader() {
   if (S.user) {
     items = [
       { t: 'شات AI', i: '💬', a: '#/support' },
+      { t: 'السلة', i: '🛒', a: '#/cart' },
       { t: 'ايداع', i: '💳', a: '#/deposit' },
-      { t: 'تسجيل خروج', i: '↩️', a: 'logout' },
-      { t: 'اضافة حساب', i: '➕', a: '#/register?add=1' }
+      { t: 'تتبع طلب', i: '🔎', a: '#/track' },
+      { t: 'تسجيل خروج', i: '↩️', a: 'logout' }
     ];
-    if (isOwner()) items.push({ t: 'لوحة التحكم', i: '⚙️', a: '#/admin' });
   } else {
     items = [
       { t: 'شات AI', i: '💬', a: '#/support' },
+      { t: 'تتبع طلب', i: '🔎', a: '#/track' },
       { t: 'تسجيل الدخول', i: '🔑', a: '#/login' },
       { t: 'انشاء حساب', i: '✨', a: '#/register' }
     ];
@@ -216,6 +223,7 @@ function viewHome() {
       '<div><b>' + esc(st.min_deposit ? money(st.min_deposit) : money(50)) + '</b> أقل إيداع</div>' +
     '</div>' +
   '</section>' +
+  verifyBanner() +
   (st.notice ? '<div class="notice-bar">' + esc(st.notice) + '</div>' : '') +
   '<section class="section"><h2 class="section-title">اختار المنصة</h2>' +
     '<div class="platforms">' + (cards || '<div class="empty">مفيش خدمات متاحة حاليًا.</div>') + '</div></section>' +
@@ -255,6 +263,7 @@ function viewLogin() {
     '</form>' +
     '<div class="auth-alt">معندكش حساب؟ <a href="#/register">انشاء حساب جديد</a></div>' +
     '<div class="auth-alt"><a href="#" id="forgotLink">نسيت كلمة السر</a></div>' +
+    '<div class="auth-alt"><a href="#/track">تتبع طلبك من غير تسجيل دخول</a></div>' +
   '</div></div>';
 }
 function viewRegister() {
@@ -301,7 +310,7 @@ async function doLogin(form) {
   await loadUnread();
   renderHeader();
   toast('أهلًا بيك 👋', 'ok');
-  go(S.profile && S.profile.role === 'owner' ? '#/admin' : '#/');
+  go('#/');
 }
 async function doRegister(form) {
   var email = form.email.value.trim(), pass = form.password.value;
@@ -339,7 +348,7 @@ async function doLogout() {
 window.RASHQ = { sb: sb, S: S, esc: esc, money: money, qty: qty, dt: dt, toast: toast, errText: errText,
   go: go, openModal: openModal, closeModal: closeModal, renderHeader: renderHeader,
   loadProfile: loadProfile, loadCatalog: loadCatalog, loadSettings: loadSettings,
-  isOwner: isOwner, waLink: waLink, gamesWa: gamesWa, supportWa: supportWa, closeDrawer: closeDrawer };
+  waLink: waLink, gamesWa: gamesWa, supportWa: supportWa, closeDrawer: closeDrawer };
 
 /* ===========================================================
    صفحة المنصة والطلب
@@ -386,6 +395,7 @@ function openOrder(serviceId) {
       '<b id="ordTotal" style="font-size:20px;color:var(--gold-dark)">' + esc(money(0)) + '</b></div>' +
       '<div class="row-between small muted" style="margin-top:4px"><span>رصيدك</span><span>' + esc(money(S.profile ? S.profile.balance : 0)) + '</span></div></div>' +
     '<button class="btn btn-gold btn-block" id="ordSubmit" data-service="' + esc(s.id) + '">تأكيد الطلب</button>' +
+    '<button class="btn btn-ghost btn-block" id="ordCart" data-service="' + esc(s.id) + '" style="margin-top:8px">أضف للسلة 🛒</button>' +
     '<div class="hint center" style="margin-top:8px">السعر بيتخصم من رصيدك فورًا بعد التأكيد.</div>'
   );
   var qtyEl = $('#ordQty');
@@ -400,6 +410,10 @@ function openOrder(serviceId) {
   }
   qtyEl.addEventListener('input', recalc);
   recalc();
+  var subBtn = $('#ordSubmit');
+  if (subBtn) subBtn.addEventListener('click', function () { submitOrder(s.id); });
+  var cartBtn2 = $('#ordCart');
+  if (cartBtn2) cartBtn2.addEventListener('click', function () { addToCart(s.id); });
   var cb = $('#ordCouponBtn');
   if (cb) cb.addEventListener('click', async function () {
     var code = ($('#ordCoupon').value || '').trim();
@@ -502,14 +516,7 @@ async function viewAccount(tab) {
       '<a class="btn btn-gold btn-sm" href="#/deposit">+ إيداع</a></div>' +
     '<div class="small muted" style="margin-top:6px">' + esc(p.full_name || '') + ' · ' + esc(p.email || (S.user && S.user.email) || '') + '</div>' +
     (p.is_blocked ? '<div class="error-box" style="margin-top:10px">حسابك موقوف. كلّم خدمة العملاء.</div>' : '') +
-    (p.role === 'owner' ? '' :
-      '<details class="faq" style="margin-top:10px;border-top:1px dashed var(--line);padding-top:8px">' +
-        '<summary style="font-size:13px">عندك كود مالك؟</summary>' +
-        '<div><div class="row" style="margin-top:8px">' +
-          '<input class="input" id="claimCode" placeholder="كود المالك" style="flex:1">' +
-          '<button class="btn btn-ghost btn-sm" id="claimBtn">تفعيل</button></div>' +
-          '<div class="hint">الكود بيتستخدم مرة واحدة وبيحوّل الحساب دا لحساب مالك.</div></div>' +
-      '</details>') +
+    verifyBanner() +
   '</div>';
   var tabs = '<div class="tabs" style="margin-top:14px">' +
     ['orders:طلباتي', 'deposits:إيداعاتي', 'referral:الإحالات', 'profile:بياناتي'].map(function (t) {
@@ -524,6 +531,7 @@ async function viewAccount(tab) {
       return '<div class="card"><div class="row-between"><b>' + esc(x.service_name || '') + '</b>' + statusPill(x.status) + '</div>' +
         '<div class="small muted">' + esc(x.platform_name || '') + ' · ' + qty(x.quantity) + ' · ' + esc(money(x.total)) + '</div>' +
         '<div class="small muted" style="word-break:break-all">' + esc(x.link) + '</div>' +
+        (x.public_code ? '<div class="small muted">كود التتبع: <b style="letter-spacing:1px">' + esc(x.public_code) + '</b> <button class="copy-btn" data-copy="' + esc(x.public_code) + '">نسخ</button></div>' : '') +
         '<div class="small muted">' + esc(dt(x.created_at)) + (x.admin_note ? ' · ' + esc(x.admin_note) : '') + '</div></div>';
     }).join('') : '<div class="empty">مفيش طلبات لسا. <a href="#/">اختار منصة وابدأ</a></div>';
   } else if (ACC_TAB === 'deposits') {
@@ -533,6 +541,7 @@ async function viewAccount(tab) {
       return '<div class="card"><div class="row-between"><b>' + esc(money(x.amount)) + '</b>' + statusPill(x.status) + '</div>' +
         '<div class="small muted">' + (x.method === 'vodafone' ? 'فودافون كاش' : x.method === 'instapay' ? 'انستاباي' : 'وسيلة تانية') +
         (x.sender_number ? ' · من ' + esc(x.sender_number) : '') + '</div>' +
+        (x.public_code ? '<div class="small muted">كود التتبع: <b style="letter-spacing:1px">' + esc(x.public_code) + '</b> <button class="copy-btn" data-copy="' + esc(x.public_code) + '">نسخ</button></div>' : '') +
         '<div class="small muted">' + esc(dt(x.created_at)) + (x.admin_note ? ' · ' + esc(x.admin_note) : '') + '</div></div>';
     }).join('') : '<div class="empty">مفيش طلبات إيداع. <a href="#/deposit">اعمل طلب</a></div>';
   } else if (ACC_TAB === 'referral') {
@@ -561,7 +570,7 @@ async function viewAccount(tab) {
       '<div class="field"><label>البريد الإلكتروني</label><input class="input" value="' + esc(p.email || '') + '" disabled></div>' +
       '<button class="btn btn-gold btn-block" type="submit">حفظ البيانات</button></form></div>' +
       '<div class="card"><div class="kv"><span>تاريخ الانشاء</span><b>' + esc(dt(p.created_at)) + '</b></div>' +
-      '<div class="kv"><span>نوع الحساب</span><b>' + (p.role === 'owner' ? 'مالك' : 'عميل') + '</b></div></div>';
+      '<div class="kv"><span>تأكيد الحساب</span><b>' + (p.email_verified ? '<span class="pill green">مؤكد</span>' : '<span class="pill amber">مش مؤكد</span>') + '</b></div></div>';
   }
   return head + tabs + '<div style="margin-top:12px" id="accBody">' + body + '</div>';
 }
@@ -704,351 +713,6 @@ async function sendChat(text) {
 }
 
 /* ===========================================================
-   لوحة تحكم المالك
-   =========================================================== */
-async function viewAdmin(section) {
-  if (!S.user) return '<div class="empty">سجّل دخول بحساب المالك.<br><br><a class="btn btn-gold" href="#/login">تسجيل الدخول</a></div>';
-  await loadProfile();
-  if (!isOwner()) return '<div class="empty">الصفحة دي للمالك بس.<br><br><a class="btn btn-ghost" href="#/">الرئيسية</a></div>';
-  section = section || 'overview';
-  var tabs = [['overview', 'نظرة عامة'], ['deposits', 'الإيداعات'], ['orders', 'الطلبات'],
-    ['services', 'الخدمات'], ['platforms', 'المنصات'], ['coupons', 'الكوبونات'],
-    ['reviews', 'التقييمات'], ['faq', 'الأسئلة'], ['customers', 'العملاء'],
-    ['owners', 'المالكين'], ['settings', 'الإعدادات']];
-  var nav = '<div class="tabs" style="margin-top:16px">' + tabs.map(function (t) {
-    return '<button class="tab' + (section === t[0] ? ' active' : '') + '" data-admintab="' + t[0] + '">' + t[1] + '</button>';
-  }).join('') + '</div>';
-  var body = '<div class="loading"><span class="spinner"></span> جاري التحميل…</div>';
-
-  if (section === 'overview') {
-    var pr = await sb.from('profiles').select('*');
-    var dp = await sb.from('deposits').select('*');
-    var od = await sb.from('orders').select('*');
-    var profiles = pr.data || [], deposits = dp.data || [], orders = od.data || [];
-    var cust = profiles.filter(function (x) { return x.role !== 'owner'; });
-    var pend = deposits.filter(function (x) { return x.status === 'pending'; });
-    var pendOrders = orders.filter(function (x) { return x.status === 'pending' || x.status === 'processing'; });
-    var totalBal = cust.reduce(function (a, b) { return a + num(b.balance); }, 0);
-    var approved = deposits.filter(function (x) { return x.status === 'approved'; }).reduce(function (a, b) { return a + num(b.amount); }, 0);
-    var spent = orders.filter(function (x) { return x.status !== 'canceled'; }).reduce(function (a, b) { return a + num(b.total); }, 0);
-    body = '<div class="stat-grid" style="margin-top:12px">' +
-      '<div class="stat"><span>عملاء</span><b>' + cust.length + '</b></div>' +
-      '<div class="stat"><span>إيداعات مستنية</span><b>' + pend.length + '</b></div>' +
-      '<div class="stat"><span>طلبات شغالة</span><b>' + pendOrders.length + '</b></div>' +
-      '<div class="stat"><span>إجمالي أرصدة العملاء</span><b style="font-size:16px">' + esc(money(totalBal)) + '</b></div>' +
-      '<div class="stat"><span>إجمالي الإيداعات المقبولة</span><b style="font-size:16px">' + esc(money(approved)) + '</b></div>' +
-      '<div class="stat"><span>قيمة الطلبات</span><b style="font-size:16px">' + esc(money(spent)) + '</b></div>' +
-      '</div>' +
-      (pend.length ? '<div class="card" style="margin-top:12px"><b>عندك ' + pend.length + ' طلب إيداع مستني موافقتك</b>' +
-        '<div style="margin-top:10px"><button class="btn btn-gold btn-sm" data-admintab="deposits">راجع الإيداعات</button></div></div>' : '');
-  }
-
-  else if (section === 'deposits') {
-    var d = await sb.from('deposits').select('*').order('created_at', { ascending: false }).limit(200);
-    var dl = d.data || [];
-    var pr2 = await sb.from('profiles').select('id,email,full_name');
-    var pmap = {}; (pr2.data || []).forEach(function (p) { pmap[p.id] = p; });
-    body = '<div class="table-wrap" style="margin-top:12px">' + (dl.length ? '<table><thead><tr>' +
-      '<th>العميل</th><th>المبلغ</th><th>الوسيلة</th><th>من رقم</th><th>ملاحظة</th><th>التاريخ</th><th>الحالة</th><th>إجراء</th>' +
-      '</tr></thead><tbody>' + dl.map(function (x) {
-        var c = pmap[x.user_id] || {};
-        var act = x.status === 'pending'
-          ? '<button class="btn btn-green btn-sm" data-approve="' + x.id + '">قبول</button> ' +
-            '<button class="btn btn-danger btn-sm" data-reject="' + x.id + '">رفض</button>'
-          : '<span class="small muted">' + esc(dt(x.reviewed_at)) + '</span>';
-        return '<tr><td>' + esc(c.email || '') + '</td><td><b>' + esc(money(x.amount)) + '</b></td>' +
-          '<td>' + (x.method === 'vodafone' ? 'فودافون' : x.method === 'instapay' ? 'انستاباي' : 'تاني') + '</td>' +
-          '<td>' + esc(x.sender_number || '-') + '</td><td>' + esc(x.reference || '-') + '</td>' +
-          '<td>' + esc(dt(x.created_at)) + '</td><td>' + statusPill(x.status) + '</td><td>' + act + '</td></tr>';
-      }).join('') + '</tbody></table>' : '<div class="empty">مفيش طلبات إيداع.</div>') + '</div>';
-  }
-
-  else if (section === 'orders') {
-    var o = await sb.from('orders').select('*').order('created_at', { ascending: false }).limit(200);
-    var ol = o.data || [];
-    var pr3 = await sb.from('profiles').select('id,email');
-    var pm3 = {}; (pr3.data || []).forEach(function (p) { pm3[p.id] = p; });
-    body = '<div class="table-wrap" style="margin-top:12px">' + (ol.length ? '<table><thead><tr>' +
-      '<th>#</th><th>العميل</th><th>الخدمة</th><th>الكمية</th><th>الإجمالي</th><th>اللينك</th><th>التاريخ</th><th>الحالة</th><th>تغيير</th>' +
-      '</tr></thead><tbody>' + ol.map(function (x) {
-        var c = pm3[x.user_id] || {};
-        return '<tr><td class="small muted">' + esc(String(x.id).slice(0, 6)) + '</td>' +
-          '<td>' + esc(c.email || '') + '</td><td>' + esc(x.platform_name || '') + ' — ' + esc(x.service_name || '') + '</td>' +
-          '<td>' + qty(x.quantity) + '</td><td>' + esc(money(x.total)) + '</td>' +
-          '<td class="small" style="max-width:180px;word-break:break-all">' + esc(x.link) + '</td>' +
-          '<td class="small">' + esc(dt(x.created_at)) + '</td><td>' + statusPill(x.status) + '</td>' +
-          '<td><select class="input" data-orderstatus="' + x.id + '">' +
-            ['pending:قيد الانتظار', 'processing:جاري التنفيذ', 'completed:مكتمل', 'rejected:مرفوض (استرجاع)', 'canceled:ملغي (استرجاع)'].map(function (s) {
-              var k = s.split(':')[0];
-              return '<option value="' + k + '"' + (x.status === k ? ' selected' : '') + '>' + s.split(':')[1] + '</option>';
-            }).join('') + '</select></td></tr>';
-      }).join('') + '</tbody></table>' : '<div class="empty">مفيش طلبات.</div>') + '</div>';
-  }
-
-  else if (section === 'services') {
-    var pf = await sb.from('platforms').select('*').order('sort_order');
-    var sv = await sb.from('services').select('*').order('sort_order');
-    var platforms = pf.data || [], services = sv.data || [];
-    body = '<div class="card" style="margin-top:12px"><b>إضافة خدمة</b>' +
-      '<div class="stack" style="margin-top:10px">' +
-      '<select class="input" id="newSvcPlatform">' + platforms.map(function (p) {
-        return '<option value="' + p.id + '">' + esc(p.name_ar) + '</option>'; }).join('') + '</select>' +
-      '<input class="input" id="newSvcName" placeholder="اسم الخدمة (مثال: متابعين عرب)">' +
-      '<input class="input" id="newSvcPrice" type="number" step="0.01" placeholder="السعر لكل 1000">' +
-      '<div class="row"><input class="input" id="newSvcMin" type="number" placeholder="أقل كمية">' +
-      '<input class="input" id="newSvcMax" type="number" placeholder="أكبر كمية"></div>' +
-      '<button class="btn btn-gold" id="addServiceBtn">إضافة</button></div></div>' +
-      platforms.map(function (p) {
-        var list = services.filter(function (s) { return s.platform_id === p.id; });
-        if (!list.length) return '';
-        return '<div class="card" style="margin-top:12px"><b>' + esc(p.name_ar) + '</b><div class="table-wrap" style="margin-top:8px"><table><thead><tr>' +
-          '<th>الخدمة</th><th>السعر/1000</th><th>أقل</th><th>أكبر</th><th>مفعّلة</th><th></th></tr></thead><tbody>' +
-          list.map(function (s) {
-            return '<tr><td>' + esc(s.name_ar) + '</td>' +
-              '<td><input class="input" style="width:90px" type="number" step="0.01" value="' + num(s.price_per_1000) + '" data-sv="price" data-id="' + s.id + '"></td>' +
-              '<td><input class="input" style="width:90px" type="number" value="' + num(s.min_qty) + '" data-sv="min" data-id="' + s.id + '"></td>' +
-              '<td><input class="input" style="width:100px" type="number" value="' + num(s.max_qty) + '" data-sv="max" data-id="' + s.id + '"></td>' +
-              '<td><input type="checkbox" data-sv="active" data-id="' + s.id + '"' + (s.is_active ? ' checked' : '') + '></td>' +
-              '<td><button class="btn btn-ghost btn-sm" data-save-svc="' + s.id + '">حفظ</button></td></tr>';
-          }).join('') + '</tbody></table></div></div>';
-      }).join('');
-  }
-
-  else if (section === 'platforms') {
-    var pfa = await sb.from('platforms').select('*').order('sort_order');
-    var pl = pfa.data || [];
-    body = '<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>المنصة</th><th>الاسم</th><th>ترتيب</th><th>مفعّلة</th><th></th></tr></thead><tbody>' +
-      pl.map(function (p) {
-        return '<tr><td>' + esc(p.name_en) + '</td>' +
-          '<td><input class="input" style="width:150px" value="' + esc(p.name_ar) + '" data-pl="name" data-id="' + p.id + '"></td>' +
-          '<td><input class="input" style="width:70px" type="number" value="' + num(p.sort_order) + '" data-pl="sort" data-id="' + p.id + '"></td>' +
-          '<td><input type="checkbox" data-pl="active" data-id="' + p.id + '"' + (p.is_active ? ' checked' : '') + '></td>' +
-          '<td><button class="btn btn-ghost btn-sm" data-save-pl="' + p.id + '">حفظ</button></td></tr>';
-      }).join('') + '</tbody></table></div>';
-  }
-
-  else if (section === 'customers') {
-    var pc = await sb.from('profiles').select('*').order('created_at', { ascending: false }).limit(300);
-    var cl = pc.data || [];
-    body = '<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>البريد</th><th>الاسم</th><th>الرصيد</th><th>النوع</th><th>موقوف</th><th>إجراءات</th></tr></thead><tbody>' +
-      cl.map(function (c) {
-        return '<tr><td>' + esc(c.email || '') + '</td><td>' + esc(c.full_name || '') + '</td>' +
-          '<td><b>' + esc(money(c.balance)) + '</b></td><td>' + (c.role === 'owner' ? 'مالك' : 'عميل') + '</td>' +
-          '<td>' + (c.is_blocked ? '<span class="pill red">موقوف</span>' : '<span class="pill green">شغال</span>') + '</td>' +
-          '<td>' + (c.role === 'owner' ? '<span class="small muted">—</span>' :
-            '<button class="btn btn-ghost btn-sm" data-adjust="' + c.id + '">تعديل رصيد</button> ' +
-            '<button class="btn ' + (c.is_blocked ? 'btn-green' : 'btn-danger') + ' btn-sm" data-block="' + c.id + '" data-to="' + (c.is_blocked ? '0' : '1') + '">' + (c.is_blocked ? 'تشغيل' : 'إيقاف') + '</button>') +
-          '</td></tr>';
-      }).join('') + '</tbody></table></div>';
-  }
-
-
-  else if (section === 'coupons') {
-    var cps = await sb.from('coupons').select('*').order('created_at', { ascending: false }).limit(200);
-    var cl = cps.data || [];
-    body = '<div class="card" style="margin-top:12px"><b>كوبون جديد</b><div class="stack" style="margin-top:10px">' +
-      '<input class="input" id="cpCode" placeholder="الكود (مثال: WELCOME10)">' +
-      '<div class="row"><input class="input" id="cpPercent" type="number" placeholder="نسبة الخصم %" min="1" max="100">' +
-      '<input class="input" id="cpMax" type="number" placeholder="أقصى استخدامات (اختياري)"></div>' +
-      '<button class="btn btn-gold" id="addCouponBtn">إضافة كوبون</button></div></div>' +
-      '<div class="table-wrap" style="margin-top:12px">' + (cl.length ? '<table><thead><tr><th>الكود</th><th>الخصم</th><th>الاستخدامات</th><th>الحالة</th><th></th></tr></thead><tbody>' +
-        cl.map(function (c) {
-          return '<tr><td><b>' + esc(c.code) + '</b></td><td>' + c.percent + '%</td>' +
-            '<td>' + c.uses + (c.max_uses ? ' / ' + c.max_uses : '') + '</td>' +
-            '<td>' + (c.is_active ? '<span class="pill green">شغال</span>' : '<span class="pill red">متوقف</span>') + '</td>' +
-            '<td><button class="btn btn-ghost btn-sm" data-cptoggle="' + c.id + '" data-to="' + (c.is_active ? '0' : '1') + '">' + (c.is_active ? 'إيقاف' : 'تشغيل') + '</button> ' +
-            '<button class="btn btn-danger btn-sm" data-cpdel="' + c.id + '">حذف</button></td></tr>';
-        }).join('') + '</tbody></table>' : '<div class="empty">مفيش كوبونات.</div>') + '</div>';
-  }
-
-  else if (section === 'reviews') {
-    var rv = await sb.from('reviews').select('*').order('sort_order');
-    var rl = rv.data || [];
-    body = '<div class="card" style="margin-top:12px"><b>تقييم جديد</b><div class="stack" style="margin-top:10px">' +
-      '<input class="input" id="rvName" placeholder="اسم العميل">' +
-      '<select class="input" id="rvRating"><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select>' +
-      '<textarea class="input" id="rvBody" placeholder="نص التقييم"></textarea>' +
-      '<button class="btn btn-gold" id="addReviewBtn">إضافة تقييم</button></div></div>' +
-      '<div class="stack" style="margin-top:12px">' + (rl.length ? rl.map(function (r) {
-        return '<div class="card"><div class="row-between"><b>' + esc(r.name) + '</b><span class="pill gold">' + '★★★★★'.slice(0, r.rating) + '</span></div>' +
-          '<div class="small muted" style="margin-top:6px">' + esc(r.body) + '</div>' +
-          '<div class="row" style="margin-top:10px"><button class="btn btn-ghost btn-sm" data-rvtoggle="' + r.id + '" data-to="' + (r.is_published ? '0' : '1') + '">' +
-          (r.is_published ? 'إخفاء' : 'نشر') + '</button>' +
-          '<button class="btn btn-danger btn-sm" data-rvdel="' + r.id + '">حذف</button></div></div>';
-      }).join('') : '<div class="empty">مفيش تقييمات.</div>') + '</div>';
-  }
-
-  else if (section === 'faq') {
-    var fq = await sb.from('faq_items').select('*').order('sort_order');
-    var fl = fq.data || [];
-    body = '<div class="card" style="margin-top:12px"><b>سؤال جديد</b><div class="stack" style="margin-top:10px">' +
-      '<input class="input" id="fqQ" placeholder="السؤال">' +
-      '<textarea class="input" id="fqA" placeholder="الجواب"></textarea>' +
-      '<button class="btn btn-gold" id="addFaqBtn">إضافة سؤال</button></div></div>' +
-      '<div class="stack" style="margin-top:12px">' + (fl.length ? fl.map(function (f) {
-        return '<div class="card"><div class="row-between"><b>' + esc(f.question) + '</b>' +
-          '<button class="btn btn-danger btn-sm" data-fqdel="' + f.id + '">حذف</button></div>' +
-          '<div class="small muted" style="margin-top:6px">' + esc(f.answer) + '</div></div>';
-      }).join('') : '<div class="empty">مفيش أسئلة.</div>') + '</div>';
-  }
-
-  else if (section === 'owners') {
-    var ow = await sb.rpc('admin_list_owners');
-    var owners = ow.data || [];
-    body = '<div class="card" style="margin-top:12px"><b>إضافة مالك</b>' +
-      '<div class="small muted">لازم يكون عنده حساب على الموقع الأول (بأي بريد)، وبعدها تضيفه من هنا. ' +
-      'الملكية بترتبط بالحساب نفسه مش بالبريد، فمفيش حد يقدر يبقى مالك بمجرد إنه كتب بريد.</div>' +
-      '<div class="row" style="margin-top:10px"><input class="input" id="newOwnerEmail" placeholder="بريد حساب موجود" style="flex:1">' +
-      '<button class="btn btn-gold btn-sm" id="addOwnerBtn">إضافة</button></div></div>' +
-      '<div class="stack" style="margin-top:12px">' + (owners.length ? owners.map(function (o) {
-        var canRemove = !o.is_me && owners.length > 1;
-        return '<div class="card"><div class="row-between"><div><b>' + esc(o.email || '') + '</b>' +
-          (o.is_me ? ' <span class="pill gold">انت</span>' : '') +
-          '<div class="small muted">اترقّى ' + esc(dt(o.granted_at)) + (o.granted_by ? ' · بواسطة ' + esc(o.granted_by) : '') +
-          '<br><span style="font-size:11px;opacity:.75">ID: ' + esc(String(o.user_id).slice(0, 8)) + '</span></div></div>' +
-          (canRemove ? '<button class="btn btn-danger btn-sm" data-ownerdel="' + esc(o.user_id) + '">إزالة</button>'
-                     : '<span class="pill">' + (o.is_me ? 'محمي' : 'آخر مالك') + '</span>') +
-          '</div></div>';
-      }).join('') : '<div class="empty">مفيش مالكين معرّفين.</div>') + '</div>';
-  }
-
-  else if (section === 'settings') {
-    var s = S.settings || {};
-    body = '<div class="card" style="margin-top:12px"><form id="settingsForm">' +
-      '<div class="field"><label>اسم الموقع</label><input class="input" name="site_name" value="' + esc(s.site_name || '') + '"></div>' +
-      '<div class="field"><label>الجملة التعريفية</label><input class="input" name="site_tagline" value="' + esc(s.site_tagline || '') + '"></div>' +
-      '<div class="field"><label>العملة</label><input class="input" name="currency" value="' + esc(s.currency || '') + '"></div>' +
-      '<div class="field"><label>واتساب شحن الألعاب وخدمة العملاء</label><input class="input" name="whatsapp_games" value="' + esc(s.whatsapp_games || '') + '" placeholder="201142776117"></div>' +
-      '<div class="field"><label>رقم خدمة العملاء (لو مختلف)</label><input class="input" name="whatsapp_support" value="' + esc(s.whatsapp_support || '') + '"></div>' +
-      '<div class="field"><label>لينك قناة الواتساب</label><input class="input" name="whatsapp_channel" value="' + esc(s.whatsapp_channel || '') + '"></div>' +
-      '<div class="field"><label>رقم فودافون كاش</label><input class="input" name="vodafone_number" value="' + esc(s.vodafone_number || '') + '"></div>' +
-      '<div class="field"><label>رقم انستاباي</label><input class="input" name="instapay_number" value="' + esc(s.instapay_number || '') + '"></div>' +
-      '<div class="field"><label>أقل مبلغ إيداع</label><input class="input" name="min_deposit" type="number" step="1" value="' + num(s.min_deposit) + '"></div>' +
-      '<div class="field"><label>ملاحظة تحت صفحة الإيداع</label><textarea class="input" name="deposit_note">' + esc(s.deposit_note || '') + '</textarea></div>' +
-      '<div class="field"><label>شريط تنبيه في الرئيسية (اختياري)</label><textarea class="input" name="notice">' + esc(s.notice || '') + '</textarea></div>' +
-      '<div class="field"><label>مكافأة الإحالة (لكل طرف)</label><input class="input" name="referral_reward" type="number" step="1" value="' + num(s.referral_reward) + '"></div>' +
-      '<div class="field"><label>متى تُضاف مكافأة الإحالة؟</label><select class="input" name="referral_after_deposit">' +
-        '<option value="0"' + (s.referral_after_deposit ? '' : ' selected') + '>عند تسجيل الحساب الجديد</option>' +
-        '<option value="1"' + (s.referral_after_deposit ? ' selected' : '') + '>بعد أول إيداع للحساب الجديد (أأمن)</option></select></div>' +
-      '<div class="field"><label>أقصى عدد طلبات للحساب في 24 ساعة</label><input class="input" name="max_orders_per_day" type="number" step="1" value="' + num(s.max_orders_per_day) + '"></div>' +
-      '<div class="field"><label>قاعدة معرفة الشات AI (كل سطر سؤال وجوابه)</label><textarea class="input" name="ai_kb" style="min-height:120px">' + esc(s.ai_kb || '') + '</textarea></div>' +
-      '<button class="btn btn-gold btn-block" type="submit">حفظ الإعدادات</button></form></div>';
-  }
-
-  return '<div class="row-between" style="margin-top:16px"><h2 class="section-title" style="margin:0">لوحة التحكم</h2>' +
-    '<a class="btn btn-ghost btn-sm" href="#/">الموقع</a></div>' + nav + body;
-}
-
-async function saveSettings(form) {
-  var f = function (n) { return form.elements[n] ? form.elements[n].value.trim() : ''; };
-  var patch = {
-    site_name: f('site_name') || 'رشق',
-    site_tagline: f('site_tagline'),
-    currency: f('currency') || 'ج.م',
-    whatsapp_games: f('whatsapp_games'),
-    whatsapp_support: f('whatsapp_support'),
-    whatsapp_channel: f('whatsapp_channel'),
-    vodafone_number: f('vodafone_number'),
-    instapay_number: f('instapay_number'),
-    min_deposit: num(f('min_deposit')) || 50,
-    deposit_note: f('deposit_note'),
-    notice: f('notice'),
-    ai_kb: f('ai_kb'),
-    referral_reward: num(f('referral_reward')),
-    referral_after_deposit: f('referral_after_deposit') === '1',
-    max_orders_per_day: num(f('max_orders_per_day')) || 20,
-    updated_at: new Date().toISOString()
-  };
-  var r = await sb.from('site_settings').update(patch).eq('id', 1);
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  await loadSettings();
-  renderHeader();
-  toast('تم حفظ الإعدادات ✅', 'ok');
-  router();
-}
-async function saveService(id) {
-  var price = parseFloat(document.querySelector('[data-sv="price"][data-id="' + id + '"]').value);
-  var mn = parseInt(document.querySelector('[data-sv="min"][data-id="' + id + '"]').value, 10);
-  var mx = parseInt(document.querySelector('[data-sv="max"][data-id="' + id + '"]').value, 10);
-  var active = document.querySelector('[data-sv="active"][data-id="' + id + '"]').checked;
-  if (!(price > 0) || !(mn > 0) || !(mx >= mn)) { toast('راجع السعر والحدود', 'err'); return; }
-  var r = await sb.from('services').update({ price_per_1000: price, min_qty: mn, max_qty: mx, is_active: active }).eq('id', id);
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  await loadCatalog();
-  toast('تم حفظ الخدمة ✅', 'ok');
-}
-async function addService() {
-  var pid = $('#newSvcPlatform').value;
-  var name = $('#newSvcName').value.trim();
-  var price = parseFloat($('#newSvcPrice').value);
-  var mn = parseInt($('#newSvcMin').value, 10) || 100;
-  var mx = parseInt($('#newSvcMax').value, 10) || 100000;
-  if (!name || !(price > 0)) { toast('اكتب اسم الخدمة والسعر', 'err'); return; }
-  var r = await sb.from('services').insert({
-    platform_id: pid, name_ar: name, name_en: name, kind: 'custom',
-    price_per_1000: price, min_qty: mn, max_qty: mx, step: 100, sort_order: 99
-  });
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  await loadCatalog();
-  toast('تمت إضافة الخدمة ✅', 'ok');
-  router();
-}
-async function savePlatform(id) {
-  var name = document.querySelector('[data-pl="name"][data-id="' + id + '"]').value.trim();
-  var sort = parseInt(document.querySelector('[data-pl="sort"][data-id="' + id + '"]').value, 10) || 0;
-  var active = document.querySelector('[data-pl="active"][data-id="' + id + '"]').checked;
-  var r = await sb.from('platforms').update({ name_ar: name, sort_order: sort, is_active: active }).eq('id', id);
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  await loadCatalog();
-  toast('تم حفظ المنصة ✅', 'ok');
-}
-
-/* ---------- إجراءات المالك ---------- */
-async function approveDeposit(id) {
-  var r = await sb.rpc('approve_deposit', { p_deposit_id: id, p_note: null });
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  toast('تم قبول الإيداع وإضافة الرصيد ✅', 'ok');
-  router();
-}
-async function rejectDeposit(id) {
-  var note = prompt('سبب الرفض (اختياري):') || null;
-  var r = await sb.rpc('reject_deposit', { p_deposit_id: id, p_note: note });
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  toast('تم رفض الطلب', 'ok');
-  router();
-}
-async function setOrderStatus(id, status) {
-  var note = null;
-  if (status === 'rejected') {
-    var v = prompt('سبب الرفض (هيوصل للعميل في الإشعار):');
-    if (v === null) { router(); return; }
-    note = v;
-  }
-  var r = await sb.rpc('set_order_status', { p_order_id: id, p_status: status, p_note: note });
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  toast(status === 'canceled' ? 'تم إلغاء الطلب ورجّعنا الرصيد' : 'تم تحديث حالة الطلب ✅', 'ok');
-  router();
-}
-async function adjustBalance(id) {
-  var v = prompt('المبلغ (مثال: 100 أو -50):');
-  if (v === null) return;
-  var amt = parseFloat(v);
-  if (!amt) { toast('مبلغ غير صحيح', 'err'); return; }
-  var note = prompt('سبب التعديل (اختياري):') || null;
-  var r = await sb.rpc('admin_adjust_balance', { p_user_id: id, p_amount: amt, p_note: note });
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  toast('تم تعديل الرصيد ✅', 'ok');
-  router();
-}
-async function toggleBlock(id, blocked) {
-  var r = await sb.rpc('admin_update_customer', { p_user_id: id, p_is_blocked: blocked === '1' });
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  toast('تم التحديث ✅', 'ok');
-  router();
-}
-
-
-/* ===========================================================
    الإشعارات
    =========================================================== */
 async function viewNotifications() {
@@ -1099,86 +763,206 @@ function viewHow() {
 }
 
 /* ===========================================================
-   إدارة: كوبونات / تقييمات / أسئلة
+   السلة (أكتر من خدمة في طلب واحد)
    =========================================================== */
-async function claimOwner() {
-  var el = $('#claimCode');
-  var code = (el && el.value || '').trim();
-  if (!code) { toast('اكتب الكود', 'err'); return; }
-  var r = await sb.rpc('claim_owner', { p_code: code });
+var CART_KEY = 'rashq_cart_v1';
+function cartLoad() {
+  try { var v = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); return Array.isArray(v) ? v : []; }
+  catch (e) { return []; }
+}
+function cartSave(items) {
+  try { localStorage.setItem(CART_KEY, JSON.stringify(items)); } catch (e) {}
+  updateCartBadge();
+}
+function updateCartBadge() {
+  var b = document.getElementById('cartBadge');
+  if (!b) return;
+  var n = cartLoad().length;
+  b.textContent = n > 0 ? String(n) : '';
+  b.classList.toggle('hidden', n === 0);
+}
+function cartService(id) {
+  return S.services.filter(function (x) { return x.id === id; })[0] || null;
+}
+function addToCart(serviceId) {
+  var s = cartService(serviceId);
+  if (!s) { toast('الخدمة دي مش متاحة', 'err'); return; }
+  var items = cartLoad();
+  if (items.length >= 10) { toast('أقصى عدد خدمات في الطلب الواحد 10', 'err'); return; }
+  var qEl = $('#ordQty');
+  var q = qEl ? parseInt(qEl.value, 10) : s.min_qty;
+  if (!q || q < s.min_qty || q > s.max_qty) { toast('الكمية برّه الحدود المسموحة', 'err'); return; }
+  var link = ($('#ordLink') && $('#ordLink').value || '').trim();
+  if (link.length < 4) { toast('اكتب لينك أو يوزر الخدمة الأول', 'err'); return; }
+  var dup = items.some(function (x) { return x.service_id === serviceId && String(x.link).toLowerCase() === link.toLowerCase(); });
+  if (dup) { toast('الخدمة دي بنفس اللينك موجودة في السلة', 'err'); return; }
+  items.push({ service_id: serviceId, name: s.name_ar, link: link, quantity: q, price_per_1000: s.price_per_1000 });
+  cartSave(items);
+  closeModal();
+  toast('اتضافت للسلة 🛒', 'ok');
+}
+function cartRemove(idx) {
+  var items = cartLoad();
+  items.splice(parseInt(idx, 10), 1);
+  cartSave(items);
+  router();
+}
+function cartStep(idx, delta) {
+  var items = cartLoad();
+  var it = items[parseInt(idx, 10)];
+  if (!it) return;
+  var s = cartService(it.service_id);
+  var step = (s && s.step) || 100;
+  var min = (s && s.min_qty) || 100;
+  var max = (s && s.max_qty) || 1000000;
+  var next = (it.quantity || min) + delta * step;
+  if (next < min) next = min;
+  if (next > max) next = max;
+  it.quantity = next;
+  cartSave(items);
+  router();
+}
+function cartSubtotal() {
+  return cartLoad().reduce(function (a, it) {
+    var s = cartService(it.service_id);
+    var price = s ? s.price_per_1000 : it.price_per_1000;
+    return a + (price * it.quantity / 1000);
+  }, 0);
+}
+function viewCart() {
+  if (!S.user) return '<div class="empty">لازم تسجّل دخول عشان تكمل الطلب.<br><br><a class="btn btn-gold" href="#/login">تسجيل الدخول</a></div>';
+  var items = cartLoad();
+  var head = '<div class="row-between" style="margin-top:16px"><h2 class="section-title" style="margin:0">السلة 🛒</h2>' +
+    '<a class="btn btn-ghost btn-sm" href="#/">+ خدمة تانية</a></div>';
+  if (!items.length) {
+    return head + '<div class="empty" style="margin-top:14px">السلة فاضية. <a href="#/">اختار منصة وابدأ</a></div>';
+  }
+  var rows = items.map(function (it, idx) {
+    var s = cartService(it.service_id);
+    var price = s ? s.price_per_1000 : it.price_per_1000;
+    var line = price * it.quantity / 1000;
+    return '<div class="card"><div class="row-between"><b>' + esc(it.name || (s && s.name_ar) || '') + '</b>' +
+        '<b>' + esc(money(line)) + '</b></div>' +
+      '<div class="small muted" style="word-break:break-all">' + esc(it.link) + '</div>' +
+      (s ? '<div class="small muted">' + esc(money(price)) + ' لكل 1000 · من ' + qty(s.min_qty) + ' لـ ' + qty(s.max_qty) + '</div>'
+         : '<div class="error-box" style="margin-top:8px">الخدمة دي مش متاحة حاليًا — احذفها من السلة.</div>') +
+      '<div class="row-between" style="margin-top:10px">' +
+        '<div class="row"><button class="btn btn-ghost btn-sm" data-cartqty="' + idx + '" data-delta="-1">−</button>' +
+        '<span style="min-width:72px;text-align:center;font-weight:700">' + qty(it.quantity) + '</span>' +
+        '<button class="btn btn-ghost btn-sm" data-cartqty="' + idx + '" data-delta="1">+</button></div>' +
+        '<button class="btn btn-danger btn-sm" data-cartdel="' + idx + '">حذف</button>' +
+      '</div></div>';
+  }).join('');
+  var sub = cartSubtotal();
+  var coupon = window.__cartCoupon || null;
+  var disc = coupon ? sub * coupon.percent / 100 : 0;
+  return head +
+    '<div class="stack" style="margin-top:12px">' + rows + '</div>' +
+    '<div class="card" style="margin-top:12px"><div class="field"><label>كود خصم (اختياري)</label>' +
+      '<div class="row"><input class="input" id="cartCoupon" placeholder="مثال: WELCOME10" style="flex:1" value="' + esc(coupon ? coupon.code : '') + '">' +
+      '<button class="btn btn-ghost btn-sm" id="cartCouponBtn">تطبيق</button></div>' +
+      '<div class="hint" id="cartCouponMsg">' + (coupon ? '<span style="color:var(--green)">تم تطبيق خصم ' + coupon.percent + '%</span>' : '') + '</div></div>' +
+      '<div class="row-between"><span>الإجمالي</span><b style="font-size:20px;color:var(--gold-dark)">' +
+        (disc > 0 ? '<span style="text-decoration:line-through;color:var(--muted);font-size:14px">' + esc(money(sub)) + '</span> ' : '') +
+        esc(money(sub - disc)) + '</b></div>' +
+      '<div class="row-between small muted" style="margin-top:4px"><span>رصيدك</span><span>' + esc(money(S.profile ? S.profile.balance : 0)) + '</span></div>' +
+      '<button class="btn btn-gold btn-block" id="cartSubmit" style="margin-top:12px">تأكيد الطلب ودفع من الرصيد</button>' +
+      '<div class="hint center" style="margin-top:8px">السعر بيتخصم من رصيدك مرة واحدة، وكل خدمة بتظهر في «طلباتي» بكود تتبع.</div>' +
+    '</div>';
+}
+async function applyCartCoupon() {
+  var code = ($('#cartCoupon') && $('#cartCoupon').value || '').trim();
+  var msg = $('#cartCouponMsg');
+  if (!code) { window.__cartCoupon = null; if (msg) msg.textContent = ''; router(); return; }
+  var r = await sb.rpc('validate_coupon', { p_code: code });
+  if (r.error) { window.__cartCoupon = null; if (msg) msg.innerHTML = '<span style="color:var(--red)">' + esc(errText(r.error)) + '</span>'; return; }
+  window.__cartCoupon = r.data;
+  router();
+}
+async function submitCart() {
+  var items = cartLoad();
+  if (!items.length) { toast('السلة فاضية', 'err'); return; }
+  if (!S.profile || !S.profile.email_verified) {
+    toast('لازم تأكد حسابك الأول — كود التأكيد في «حسابي»', 'err');
+    go('#/account'); return;
+  }
+  var btn = $('#cartSubmit');
+  if (btn) { btn.disabled = true; btn.textContent = 'جاري التأكيد…'; }
+  var payload = items.map(function (it) { return { service_id: it.service_id, quantity: it.quantity, link: it.link }; });
+  var coupon = window.__cartCoupon ? window.__cartCoupon.code : null;
+  var r = await sb.rpc('place_cart_order', { p_items: payload, p_coupon: coupon, p_note: null });
+  if (btn) { btn.disabled = false; btn.textContent = 'تأكيد الطلب ودفع من الرصيد'; }
   if (r.error) { toast(errText(r.error), 'err'); return; }
+  window.__cartCoupon = null;
+  cartSave([]);
   await loadProfile();
   renderHeader();
-  toast('تم تفعيل صلاحية المالك ✅', 'ok');
-  go('#/admin');
+  toast('تم استلام طلبك ✅ — اتخصم ' + money(r.data.total), 'ok');
+  go('#/account?tab=orders');
 }
-async function addOwner() {
-  var el = $('#newOwnerEmail');
-  var email = (el && el.value || '').trim().toLowerCase();
-  if (!email) { toast('اكتب البريد', 'err'); return; }
-  var r = await sb.rpc('admin_add_owner', { p_email: email });
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  toast('تمت إضافة المالك ✅', 'ok'); router();
+
+/* ===========================================================
+   تتبع الطلب بكود (من غير تسجيل دخول)
+   =========================================================== */
+function viewTrack() {
+  return '<div class="auth-wrap"><div class="auth-card">' +
+    '<h2>تتبع طلبك</h2><p class="sub">اكتب كود التتبع اللي ظهر لك بعد الطلب وشوف حالته.</p>' +
+    '<div id="trkErr"></div>' +
+    '<form id="trackForm"><div class="field"><label>كود التتبع</label>' +
+      '<input class="input" name="code" placeholder="مثال: K7M2P9QX" style="letter-spacing:2px;text-transform:uppercase" required></div>' +
+      '<button class="btn btn-gold btn-block" type="submit">اعرض حالة الطلب</button></form>' +
+    '<div id="trkResult" style="margin-top:14px"></div>' +
+    '<div class="auth-alt">عندك حساب؟ <a href="#/login">تسجيل الدخول</a></div>' +
+  '</div></div>';
 }
-async function removeOwner(userId) {
-  if (!confirm('تشيل المالك دا؟')) return;
-  var r = await sb.rpc('admin_remove_owner', { p_user_id: userId });
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  toast('تمت الإزالة', 'ok'); router();
+async function doTrack(form) {
+  var code = (form.code.value || '').trim().toUpperCase();
+  var box = $('#trkResult');
+  if (box) box.innerHTML = '<div class="loading"><span class="spinner"></span> جاري البحث…</div>';
+  var r = await sb.rpc('track_order', { p_code: code });
+  if (r.error) {
+    if (box) box.innerHTML = '<div class="error-box">' + esc(errText(r.error)) + '</div>';
+    return;
+  }
+  var d = r.data || {};
+  if (box) box.innerHTML = '<div class="card"><div class="row-between"><b>' + esc(d.platform || '') + ' — ' + esc(d.service || '') + '</b>' + statusPill(d.status) + '</div>' +
+    '<div class="kv"><span>الكود</span><b style="letter-spacing:1px">' + esc(d.code || code) + '</b></div>' +
+    '<div class="kv"><span>الكمية</span><b>' + qty(d.quantity) + '</b></div>' +
+    '<div class="kv"><span>الإجمالي</span><b>' + esc(money(d.total)) + '</b></div>' +
+    '<div class="kv"><span>وقت الطلب</span><b>' + esc(dt(d.created_at)) + '</b></div>' +
+    '<div class="kv"><span>آخر تحديث</span><b>' + esc(dt(d.updated_at)) + '</b></div></div>';
 }
-async function addCoupon() {
-  var code = ($('#cpCode').value || '').trim().toUpperCase();
-  var percent = parseInt($('#cpPercent').value, 10);
-  var maxUses = parseInt($('#cpMax').value, 10);
-  if (!code || !(percent > 0 && percent <= 100)) { toast('اكتب كود ونسبة من 1 لـ 100', 'err'); return; }
-  var r = await sb.from('coupons').insert({ code: code, percent: percent, max_uses: isNaN(maxUses) ? null : maxUses });
-  if (r.error) { toast(errText(r.error) + ' — ممكن الكود موجود قبل كده', 'err'); return; }
-  toast('تمت إضافة الكوبون ✅', 'ok'); router();
+
+/* ===========================================================
+   تأكيد الحساب
+   =========================================================== */
+function verifyBanner() {
+  if (!S.profile || S.profile.email_verified) return '';
+  var code = S.profile.verify_code || '';
+  var mail = (S.user && S.user.email) || '';
+  var msg = 'تأكيد حساب: ' + code + ' — ' + mail;
+  return '<div class="verify-banner" style="margin-top:10px">' +
+    '<b>حسابك مش متأكد بعد</b>' +
+    '<div class="small" style="margin-top:4px">قبل ما تطلب أو تودع، ابعث كود التأكيد دا على واتساب خدمة العملاء وهنأكد حسابك.</div>' +
+    '<div class="vcode">' + esc(code) + '</div>' +
+    '<a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="' + esc(waLink(supportWa(), msg)) + '">ابعت الكود على واتساب</a>' +
+  '</div>';
 }
-async function toggleCoupon(id, active) {
-  var r = await sb.from('coupons').update({ is_active: active === '1' }).eq('id', id);
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  toast('تم التحديث ✅', 'ok'); router();
+function viewVerify() {
+  if (!S.user) return '<div class="empty">سجّل دخول الأول.</div>';
+  if (S.profile && S.profile.email_verified) {
+    return '<div class="card" style="margin-top:16px"><b>حسابك مؤكد ✅</b><div class="small muted">تقدر تطلب وتودع عادي.</div></div>';
+  }
+  return '<div style="margin-top:16px"><h2 class="section-title">تأكيد الحساب</h2>' + verifyBanner() +
+    '<div class="card" style="margin-top:12px"><b>إزاي بيتأكد؟</b>' +
+    '<div class="small muted" style="margin-top:6px">1) ابعت الكود اللي فوق على واتساب خدمة العملاء من نفس رقمك.<br>' +
+    '2) المالك يراجع ويأكد الحساب من لوحة التحكم.<br>3) بعدها تقدر تطلب وتعمل طلبات إيداع.</div></div></div>';
 }
-async function deleteCoupon(id) {
-  if (!confirm('متأكد تحذف الكوبون؟')) return;
-  var r = await sb.from('coupons').delete().eq('id', id);
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  toast('تم الحذف', 'ok'); router();
-}
-async function addReview() {
-  var name = ($('#rvName').value || '').trim();
-  var rating = parseInt($('#rvRating').value, 10) || 5;
-  var body = ($('#rvBody').value || '').trim();
-  if (!name || !body) { toast('اكتب الاسم والتعليق', 'err'); return; }
-  var r = await sb.from('reviews').insert({ name: name, rating: rating, body: body, is_published: true });
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  await loadExtras(); toast('تمت إضافة التقييم ✅', 'ok'); router();
-}
-async function toggleReview(id, pub) {
-  var r = await sb.from('reviews').update({ is_published: pub === '1' }).eq('id', id);
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  await loadExtras(); toast('تم التحديث ✅', 'ok'); router();
-}
-async function deleteReview(id) {
-  if (!confirm('متأكد تحذف التقييم؟')) return;
-  var r = await sb.from('reviews').delete().eq('id', id);
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  await loadExtras(); toast('تم الحذف', 'ok'); router();
-}
-async function addFaq() {
-  var q = ($('#fqQ').value || '').trim();
-  var a = ($('#fqA').value || '').trim();
-  if (!q || !a) { toast('اكتب السؤال والجواب', 'err'); return; }
-  var r = await sb.from('faq_items').insert({ question: q, answer: a, sort_order: (S.faq.length + 1) });
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  await loadExtras(); toast('تمت الإضافة ✅', 'ok'); router();
-}
-async function deleteFaq(id) {
-  if (!confirm('متأكد تحذف السؤال؟')) return;
-  var r = await sb.from('faq_items').delete().eq('id', id);
-  if (r.error) { toast(errText(r.error), 'err'); return; }
-  await loadExtras(); toast('تم الحذف', 'ok'); router();
+
+/* ---------- تثبيت التطبيق على الموبايل ---------- */
+function promptInstall() {
+  if (window.__installEvt) { window.__installEvt.prompt(); return; }
+  toast('من قائمة المتصفح اختار «إضافة إلى الشاشة الرئيسية»');
 }
 
 /* ===========================================================
@@ -1194,7 +978,7 @@ async function router() {
   var seg = path.split('/').filter(Boolean);
 
   /* بوابة الحساب: مفيش أي صفحة قبل تسجيل الدخول */
-  var openRoutes = ['login', 'register'];
+  var openRoutes = ['login', 'register', 'track'];
   if (!S.user && openRoutes.indexOf(seg[0] || '') === -1) {
     location.hash = '#/login';
     return;
@@ -1208,8 +992,10 @@ async function router() {
     else if (seg[0] === 'account') html = await viewAccount(qs.get('tab'));
     else if (seg[0] === 'support') html = viewSupport();
     else if (seg[0] === 'games') html = viewGames();
-    else if (seg[0] === 'admin') html = await viewAdmin(seg[1]);
     else if (seg[0] === 'notifications') html = await viewNotifications();
+    else if (seg[0] === 'cart') html = viewCart();
+    else if (seg[0] === 'track') html = viewTrack();
+    else if (seg[0] === 'verify') html = viewVerify();
     else if (seg[0] === 'how') html = viewHow();
     else html = '<div class="empty">الصفحة مش موجودة. <a href="#/">الرئيسية</a></div>';
   } catch (e) {
@@ -1221,48 +1007,46 @@ async function router() {
   var sc = $('#chatScroll'); if (sc) sc.scrollTop = sc.scrollHeight;
 }
 
+function copyText(v) {
+  if (navigator.clipboard) navigator.clipboard.writeText(v).then(function () { toast('تم النسخ ✅'); }, function () { toast('انسخ يدوي: ' + v); });
+  else toast('انسخ يدوي: ' + v);
+}
+
 function wire() {
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-nav],[data-order],[data-close],[data-copy],[data-acctab],[data-chip],[data-admintab],[data-approve],[data-reject],[data-save-svc],[data-save-pl],[data-adjust],[data-block]');
-    if (!t) return;
-    if (t.hasAttribute('data-nav')) {
-      var nav = t.getAttribute('data-nav');
-      closeDrawer();
-      if (nav === 'logout') { doLogout(); return; }
-      go(nav);
-    } else if (t.hasAttribute('data-order')) {
-      openOrder(t.getAttribute('data-order'));
-    } else if (t.hasAttribute('data-close')) {
-      closeModal();
-    } else if (t.hasAttribute('data-copy')) {
-      var v = t.getAttribute('data-copy');
-      if (navigator.clipboard) navigator.clipboard.writeText(v).then(function () { toast('تم النسخ ✅'); }, function () { toast('انسخ الرقم يدوي: ' + v); });
-      else toast('انسخ الرقم يدوي: ' + v);
-    } else if (t.hasAttribute('data-acctab')) {
-      ACC_TAB = t.getAttribute('data-acctab');
-      go('#/account?tab=' + ACC_TAB);
-    } else if (t.hasAttribute('data-chip')) {
-      sendChat(t.getAttribute('data-chip'));
-    } else if (t.hasAttribute('data-admintab')) {
-      go('#/admin/' + t.getAttribute('data-admintab'));
-    } else if (t.hasAttribute('data-approve')) {
-      approveDeposit(t.getAttribute('data-approve'));
-    } else if (t.hasAttribute('data-reject')) {
-      rejectDeposit(t.getAttribute('data-reject'));
-    } else if (t.hasAttribute('data-save-svc')) {
-      saveService(t.getAttribute('data-save-svc'));
-    } else if (t.hasAttribute('data-save-pl')) {
-      savePlatform(t.getAttribute('data-save-pl'));
-    } else if (t.hasAttribute('data-adjust')) {
-      adjustBalance(t.getAttribute('data-adjust'));
-    } else if (t.hasAttribute('data-block')) {
-      toggleBlock(t.getAttribute('data-block'), t.getAttribute('data-to'));
+    var t = e.target && e.target.closest ? e.target.closest('[data-nav],[data-order],[data-close],[data-copy],[data-acctab],[data-chip],[data-addcart],[data-cartdel],[data-cartqty],[data-install]') : null;
+    if (t) {
+      if (t.hasAttribute('data-nav')) {
+        var nav = t.getAttribute('data-nav');
+        closeDrawer();
+        if (nav === 'logout') { doLogout(); return; }
+        go(nav); return;
+      }
+      if (t.hasAttribute('data-order')) { openOrder(t.getAttribute('data-order')); return; }
+      if (t.hasAttribute('data-close')) { closeModal(); return; }
+      if (t.hasAttribute('data-copy')) { copyText(t.getAttribute('data-copy')); return; }
+      if (t.hasAttribute('data-acctab')) { ACC_TAB = t.getAttribute('data-acctab'); go('#/account?tab=' + ACC_TAB); return; }
+      if (t.hasAttribute('data-chip')) { sendChat(t.getAttribute('data-chip')); return; }
+      if (t.hasAttribute('data-addcart')) { addToCart(t.getAttribute('data-addcart')); return; }
+      if (t.hasAttribute('data-cartdel')) { cartRemove(t.getAttribute('data-cartdel')); return; }
+      if (t.hasAttribute('data-cartqty')) { cartStep(t.getAttribute('data-cartqty'), parseInt(t.getAttribute('data-delta'), 10)); return; }
+      if (t.hasAttribute('data-install')) { promptInstall(); return; }
     }
-  });
-
-  document.addEventListener('change', function (e) {
-    var sel = e.target.closest('[data-orderstatus]');
-    if (sel) setOrderStatus(sel.getAttribute('data-orderstatus'), sel.value);
+    var id = e.target && e.target.id;
+    if (id === 'menuBtn') { openDrawer(); return; }
+    if (id === 'drawerClose' || id === 'drawerMask') { closeDrawer(); return; }
+    if (id === 'chatSend') { sendChat($('#chatText').value); return; }
+    if (id === 'markReadBtn') { markAllRead(); return; }
+    if (id === 'cartCouponBtn') { applyCartCoupon(); return; }
+    if (id === 'cartSubmit') { submitCart(); return; }
+    if (id === 'forgotLink') {
+      e.preventDefault();
+      var em = prompt('اكتب بريدك الإلكتروني وهنبعتلك لينك تغيير كلمة السر:');
+      if (!em) return;
+      sb.auth.resetPasswordForEmail(em.trim(), { redirectTo: location.origin + location.pathname }).then(function (r) {
+        toast(r.error ? 'مش قادرين نبعت رسالة دلوقتي. كلّم خدمة العملاء على واتساب.' : 'لو البريد مسجل، هتوصلك رسالة تغيير كلمة السر ✅', r.error ? 'err' : 'ok');
+      });
+    }
   });
 
   document.addEventListener('submit', function (e) {
@@ -1272,38 +1056,11 @@ function wire() {
     else if (f.id === 'registerForm') doRegister(f);
     else if (f.id === 'depForm') doDeposit(f);
     else if (f.id === 'profForm') saveProfile(f);
-    else if (f.id === 'settingsForm') saveSettings(f);
+    else if (f.id === 'trackForm') doTrack(f);
   });
 
   document.addEventListener('keydown', function (e) {
     if (e.target && e.target.id === 'chatText' && e.key === 'Enter') { e.preventDefault(); sendChat(e.target.value); }
-  });
-  document.addEventListener('click', function (e) {
-    if (e.target && e.target.id === 'chatSend') { sendChat($('#chatText').value); }
-    if (e.target && e.target.id === 'addServiceBtn') { addService(); }
-    if (e.target && e.target.id === 'markReadBtn') { markAllRead(); }
-    if (e.target && e.target.id === 'addCouponBtn') { addCoupon(); }
-    if (e.target && e.target.id === 'addOwnerBtn') { addOwner(); }
-    if (e.target && e.target.id === 'claimBtn') { claimOwner(); }
-    var owd = e.target.closest('[data-ownerdel]'); if (owd) { removeOwner(owd.getAttribute('data-ownerdel')); }
-    if (e.target && e.target.id === 'addReviewBtn') { addReview(); }
-    if (e.target && e.target.id === 'addFaqBtn') { addFaq(); }
-    var cp = e.target.closest('[data-cptoggle]'); if (cp) { toggleCoupon(cp.getAttribute('data-cptoggle'), cp.getAttribute('data-to')); }
-    var cpd = e.target.closest('[data-cpdel]'); if (cpd) { deleteCoupon(cpd.getAttribute('data-cpdel')); }
-    var rv = e.target.closest('[data-rvtoggle]'); if (rv) { toggleReview(rv.getAttribute('data-rvtoggle'), rv.getAttribute('data-to')); }
-    var rvd = e.target.closest('[data-rvdel]'); if (rvd) { deleteReview(rvd.getAttribute('data-rvdel')); }
-    var fqd = e.target.closest('[data-fqdel]'); if (fqd) { deleteFaq(fqd.getAttribute('data-fqdel')); }
-    if (e.target && e.target.id === 'menuBtn') { openDrawer(); }
-    if (e.target && e.target.id === 'drawerClose') { closeDrawer(); }
-    if (e.target && e.target.id === 'drawerMask') { closeDrawer(); }
-    if (e.target && e.target.id === 'forgotLink') {
-      e.preventDefault();
-      var em = prompt('اكتب بريدك الإلكتروني وهنبعتلك لينك تغيير كلمة السر:');
-      if (!em) return;
-      sb.auth.resetPasswordForEmail(em.trim(), { redirectTo: location.origin + location.pathname }).then(function (r) {
-        toast(r.error ? errText(r.error) : 'اتبعتلك لينك على بريدك ✅', r.error ? 'err' : 'ok');
-      });
-    }
   });
 }
 
@@ -1315,12 +1072,17 @@ async function boot() {
   await loadProfile();
   await loadUnread();
   renderHeader();
+  updateCartBadge();
   await router();
   sb.auth.onAuthStateChange(function (ev, session) {
     S.user = session ? session.user : null;
     loadProfile().then(function () { renderHeader(); });
   });
   window.addEventListener('hashchange', router);
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+  window.addEventListener('beforeinstallprompt', function (ev) { ev.preventDefault(); window.__installEvt = ev; });
 }
 boot();
 
